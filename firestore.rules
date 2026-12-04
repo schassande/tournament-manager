@@ -353,7 +353,7 @@ service cloud.firestore {
     }
 
     match /division-draw/{documentId} {
-      allow read: if canManageTournament(resource.data.tournamentId);
+      allow read: if true;
       allow create: if canManageTournament(request.resource.data.tournamentId)
         && validDivisionDraw(request.resource.data, documentId);
       allow update: if canManageTournament(resource.data.tournamentId)
@@ -381,7 +381,7 @@ service cloud.firestore {
     }
 
     match /game/{documentId} {
-      allow read: if signedIn();
+      allow read: if true;
       allow create: if canManageTournament(request.resource.data.tournamentId);
       allow update: if request.resource.data.tournamentId == resource.data.tournamentId
         && canManageTournament(resource.data.tournamentId);
