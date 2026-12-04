@@ -1,11 +1,13 @@
 import { AsyncPipe } from '@angular/common';
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { map, Observable } from 'rxjs';
 import { Tournament } from '@tournament-manager/persistent-data-model';
 import { DateService } from '../service/date.service';
 import { RegionService } from '../service/region.service';
 import { TournamentService } from '../service/tournament.service';
+import { UserService } from '../service/user.service';
+import { toSignal } from '@angular/core/rxjs-interop';
 
 @Component({
   standalone: true,
@@ -44,6 +46,14 @@ import { TournamentService } from '../service/tournament.service';
         }
       }
     </section>
+    <section class="help">
+      <p>You don't find your tournament, try to search <a routerLink="/tournament">here</a></p>
+      @if (currentUser()) {
+        <a routerLink="/tournament/create">Create your tournament</a>
+      } @else {
+        <p>You want to create a tournament, please <a routerLink="/user/login">login</a> or <a routerLink="/user/create">register</a> firstly, then you will be allowed to create a tournament.</p>
+      }
+    </section>
   `,
   styles: [
     `
@@ -66,7 +76,7 @@ import { TournamentService } from '../service/tournament.service';
         font-weight: bold;
       }
 
-      .public-tournaments {
+      .public-tournaments, .help {
         margin: 2rem auto;
         max-width: 1000px;
       }
@@ -87,6 +97,10 @@ import { TournamentService } from '../service/tournament.service';
         padding: 1rem;
         text-align: left;
       }
+
+      .help {
+        text-align: center;
+      }
     `,
   ],
 })
@@ -95,9 +109,12 @@ export class HomeComponent {
   private readonly tournamentService = inject(TournamentService);
   private readonly dateService = inject(DateService);
   private readonly regionService = inject(RegionService);
+  private readonly userService = inject(UserService);
 
   /** Public tournaments whose start date falls in the previous, current or next calendar month. */
   readonly publicTournaments: Observable<PublicTournamentView[]> = this.loadPublicTournaments();
+
+  currentUser = this.userService.currentUser$;
 
   /** Loads only the tournaments in the three-month display period and formats them for the template. */
   private loadPublicTournaments(): Observable<PublicTournamentView[]> {

@@ -1,5 +1,4 @@
 # TODO list du projet Tournament Maager
-- Gestion des matches : resultats, classement
 - My Planning
 - Water carrier : compatibilité avec le planning d'un arbitre
 - Scorecard papier
@@ -92,6 +91,7 @@
 - 2026/10/24: amélioration de l'impression Water carrier
 - 2026/10/24: Water carrier statistiques
 - 2026/10/24: Gestion des matches : creation du draw
+- 2026/12/04: Gestion des matches : resultats, classement
 
 
 ## Bugs non reproduis
