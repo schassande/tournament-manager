@@ -237,6 +237,25 @@
             </div>
           </div>
         </div>
+        @if (requiresPointCalculation(step)) {
+        <div class="step-field">
+          <span>Calculation</span>
+          @if (draw.pointCalculations.length) {
+          <p-select
+            [options]="draw.pointCalculations"
+            optionLabel="name"
+            optionValue="id"
+            placeholder="Select calculation"
+            [ngModel]="stepCalculationId(step)"
+            (ngModelChange)="stepCalculationChanged(step, $event)"
+            [disabled]="step.status !== 'DRAFT'" />
+          } @else {
+          <span class="point-calculation-warning"
+            >Create a Point Calculation below before selecting it for this step.</span
+          >
+          }
+        </div>
+        }
       </div>
     </article>
     } @empty { <p-message severity="info">No steps have been configured yet.</p-message> }

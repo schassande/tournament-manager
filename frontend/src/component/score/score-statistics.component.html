@@ -1,0 +1,33 @@
+<p-table class="score-statistics-table" [value]="rows()" showGridlines [size]="'small'">
+  <ng-template #header>
+    <tr>
+      <th>Division</th>
+      @for (column of dayColumns(); track column.id) {
+        <th>{{ column.label }}</th>
+      }
+      @for (index of stepIndexes(); track index) {
+        <th>Step {{ index + 1 }}</th>
+      }
+    </tr>
+  </ng-template>
+  <ng-template #body let-row>
+    <tr>
+      <td>{{ row.dayRow.division.shortName }}</td>
+      @if (!row.dayRow.draw) {
+        <td [attr.colspan]="dataColumnCount()" class="empty-draw">No active DivisionDraw</td>
+      } @else {
+        @for (cell of row.dayRow.cells; track cell.dayId) {
+          <td>{{ cell.percent === undefined ? 'no game' : cell.percent + '%' }}</td>
+        }
+        @for (index of stepIndexes(); track index) {
+          <td>
+            @if (row.stepRow?.cells?.[index]; as cell) {
+              <div>{{ cell.stepName }}</div>
+              <div>{{ cell.percent }}%</div>
+            }
+          </td>
+        }
+      }
+    </tr>
+  </ng-template>
+</p-table>

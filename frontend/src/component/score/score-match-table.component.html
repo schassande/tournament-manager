@@ -1,0 +1,134 @@
+@if (errorMessage()) {
+  <p-message severity="error" role="alert">{{ errorMessage() }}</p-message>
+}
+
+<div class="filter-bar">
+  <p-select
+    [options]="dayOptions()"
+    [ngModel]="selectedDayId()"
+    optionLabel="label"
+    optionValue="value"
+    placeholder="Day"
+    [showClear]="true"
+    (ngModelChange)="selectedDayId.set($event)" />
+  <p-select
+    [options]="divisionOptions()"
+    [ngModel]="selectedDivisionId()"
+    optionLabel="label"
+    optionValue="value"
+    placeholder="Division"
+    [showClear]="true"
+    (ngModelChange)="selectedDivisionId.set($event)" />
+  <p-select
+    [options]="fieldOptions()"
+    [ngModel]="selectedFieldId()"
+    optionLabel="label"
+    optionValue="value"
+    placeholder="Field"
+    [showClear]="true"
+    (ngModelChange)="selectedFieldId.set($event)" />
+  <label class="unfinished-filter">
+    <p-checkbox [binary]="true" [ngModel]="unfinishedOnly()" (ngModelChange)="unfinishedOnly.set($event)" />
+    <span>Unfinished only</span>
+  </label>
+</div>
+
+<p-table [value]="filteredRows()" styleClass="score-match-table" showGridlines [size]="'small'">
+  <ng-template #header>
+    <tr>
+      @if (!hasDayFilter()) {
+        <th class="centered-column">Day</th>
+      }
+      <th class="centered-column">Timeslot</th>
+      @if (!hasFieldFilter()) {
+        <th class="centered-column">Field</th>
+      }
+      @if (!hasDivisionFilter()) {
+        <th class="centered-column">Division</th>
+      }
+      <th>What</th>
+      <th>Team A</th>
+      <th>Score A</th>
+      <th>Score B</th>
+      <th>Team B</th>
+      <th>Finished</th>
+    </tr>
+  </ng-template>
+  <ng-template #body let-row>
+    <tr [class]="rowTone(row)">
+      @if (!hasDayFilter()) {
+        <td class="centered-column">{{ row.dayLabel }}</td>
+      }
+      <td class="centered-column">{{ row.timeslotLabel }}</td>
+      @if (!hasFieldFilter()) {
+        <td class="centered-column">{{ row.fieldLabel }}</td>
+      }
+      @if (!hasDivisionFilter()) {
+        <td class="centered-column">{{ row.division.shortName }}</td>
+      }
+      <td>{{ row.game.what }}</td>
+      <td class="right-aligned-column">{{ row.homeTeamLabel }}</td>
+      <td class="centered-column">
+        @if (row.drawGame.status !== 'FINISHED') {
+          <p-inputNumber
+            styleClass="score-input"
+            [inputId]="scoreInputId(row, 'home')"
+            [ngModel]="score(row, 'home')"
+            [min]="0"
+            [max]="99"
+            [minFractionDigits]="0"
+            [maxFractionDigits]="0"
+            [maxlength]="2"
+            [disabled]="isPending(row)"
+            (click)="selectScoreInput($event)"
+            (keydown)="navigateScoreInput($event, row, 'home')"
+            (keyup)="rememberScoreCaret($event)"
+            (ngModelChange)="onScoreChanged(row, 'home', $event)" />
+        } @else {
+          {{ score(row, 'home') }}
+        }
+      </td>
+      <td class="centered-column">
+        @if (row.drawGame.status !== 'FINISHED') {
+          <p-inputNumber
+            styleClass="score-input"
+            [inputId]="scoreInputId(row, 'away')"
+            [ngModel]="score(row, 'away')"
+            [min]="0"
+            [max]="99"
+            [minFractionDigits]="0"
+            [maxFractionDigits]="0"
+            [maxlength]="2"
+            [disabled]="isPending(row)"
+            (click)="selectScoreInput($event)"
+            (keydown)="navigateScoreInput($event, row, 'away')"
+            (keyup)="rememberScoreCaret($event)"
+            (ngModelChange)="onScoreChanged(row, 'away', $event)" />
+        } @else {
+          {{ score(row, 'away') }}
+        }
+      </td>
+      <td>{{ row.awayTeamLabel }}</td>
+      <td class="finished-cell">
+        @if (row.drawGame.status !== 'FINISHED' && hasUnsavedChanges(row)) {
+          <button
+            type="button"
+            class="finished-button save-button"
+            [disabled]="isPending(row)"
+            aria-label="Save score"
+            (click)="saveScores(row)">
+            <i class="pi pi-save" aria-hidden="true"></i>
+          </button>
+        }
+        <button
+          type="button"
+          class="finished-button"
+          [disabled]="isPending(row)"
+          [attr.aria-label]="row.drawGame.status === 'FINISHED' ? 'Reopen match' : 'Finish match'"
+          (click)="toggleFinished(row)">
+          <i [class]="finishedIcon(row)" aria-hidden="true"></i>
+        </button>
+      </td>
+    </tr>
+  </ng-template>
+</p-table>

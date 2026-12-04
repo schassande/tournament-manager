@@ -1,44 +1,32 @@
-import { inject, Injectable } from "@angular/core";
-import { DivisionDraw, TeamReference, Step, Group, DrawTypeSubGroup, Game, Division, DrawGame } from "@tournament-manager/persistent-data-model";
-import { GameService } from "../game.service";
-import { firstValueFrom } from "rxjs";
-import { DivisionDrawService } from "./division-draw.service";
+import { Injectable } from '@angular/core';
+import {
+  Division,
+  DivisionDraw,
+  DrawTypeSubGroup,
+  Group,
+  Step,
+  TeamReference,
+} from '@tournament-manager/persistent-data-model';
 
 @Injectable({ providedIn: 'root' })
-export abstract class DrawAbstractService  {
-  drawDivisionService = inject(DivisionDrawService)
-  gameService = inject(GameService);
-  
-  public abstract allocateGroupGames(groupAllocParams : GroupAllocParams): void;
+export abstract class DrawAbstractService {
+  constructor() {}
+  public abstract allocateGroupGames(groupAllocParams: GroupAllocParams): void;
 
-  protected getTeamReference(rank: number, step: Step, draw: DivisionDraw): TeamReference {
-    console.log('getTeamReference', rank, step, draw);
-    const tr: TeamReference = { teamSelectorType: 'RANK_IN_STEP', rank };
-    if (step.position > 0) {
-      tr.stepId = draw.steps[step.position-1].id;
-    }
-    if (step.inputTeams[rank-1].teamId) {
-      tr.teamId = step.inputTeams[rank-1].teamId
-    }
-    return tr;
-  }
-
-    /** Returns a team label, using ? for an unresolved draw reference. */
-  public teamLabel(
-    reference: TeamReference, 
-    draw: DivisionDraw,
-    division:Division): string {
+  /** Returns a team label, using ? for an unresolved draw reference. */
+  public teamLabel(reference: TeamReference, draw: DivisionDraw, division: Division): string {
     if (!reference) return '';
     if (reference.teamId) {
-      const team = division.teams.find(team => team.id === reference.teamId);
-      if (team) return team.name 
+      const team = division.teams.find((team) => team.id === reference.teamId);
+      if (team) return team.name;
     }
     switch (reference?.teamSelectorType) {
       case 'RANK_IN_GROUP':
         return this.rankName(reference.rank!) + ' of group ' + this.getGroupName(reference.groupId, draw);
-      case 'RANK_IN_STEP': {
-        return this.rankName(reference.rank!) + ' of step ' + this.getStepName(reference.stepId, draw);
-      }
+      case 'RANK_INPUT_STEP': 
+        return this.rankName(reference.rank!) + ' of input step ' + this.getStepName(reference.stepId, draw);
+      case 'RANK_OUTPUT_STEP': 
+        return this.rankName(reference.rank!) + ' of output step ' + this.getStepName(reference.stepId, draw);
       case 'WINNER_OF':
         return 'Winner of ' + this.getGamewhat(reference.drawGameId, draw);
       case 'LOSER_OF':
@@ -78,14 +66,13 @@ export abstract class DrawAbstractService  {
       });
     });
     if (what === '?') {
-      console.log('DrawGameId '+drawGameId+' not found in',
-        draw.steps.map((s) => s.groups.map((group) => 
-          group.games.map(game => s.name + '.'+ group.name+'.'+game.id))).flat(2).join(',\n'));
+      console.error('DrawGameId ' + drawGameId + ' not found in',
+        draw.steps.map((s) => s.groups.map((group) => group.games.map((game) => s.name + '.' + group.name + '.' + game.id))).flat(2).join(',\n'),
+      );
     }
     return what;
   }
 
-  
   public rankName(rank: number | undefined): string {
     if (rank === undefined) return '?';
     switch (rank) {

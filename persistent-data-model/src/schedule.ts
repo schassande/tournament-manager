@@ -168,17 +168,35 @@ export interface DrawGame extends WithId {
   awayTeam: TeamReference;
 }
 
+/** Define the way a teamId will be defined. */
+export type TeamSelectorType = 
+    /** the team will be defined by the rank in a group of the current step */
+    'RANK_IN_GROUP' 
+    /** The team will be defined by the winner of a game of the group of the current step */
+    | 'WINNER_OF'
+    /** The team will be defined by the loser of a game of the group of the current step */ 
+    | 'LOSER_OF' 
+    /** the team will be manually defined by the user */
+    | 'MANUAL' 
+    /** The team is defined from the beginning */
+    | 'TEAM_ID' 
+    /**  the team will be defined by the rank in the input teams of the CURRENT step */
+    | 'RANK_INPUT_STEP' 
+    /**  the team will be defined by the rank in the output teams of the PREVIOUS step */
+    | 'RANK_OUTPUT_STEP';
+
 /** Define a Team involved in a DrawGame. This teams could be unknown from the begining because 
  * it could depend on the result of a game. */
 export interface TeamReference {
-  teamSelectorType:'RANK_IN_STEP' | 'RANK_IN_GROUP' | 'WINNER_OF' | 'LOSER_OF' | 'MANUAL' | 'TEAM_ID';
+  /** The way to defined the teamId */
+  teamSelectorType: TeamSelectorType;
   /** used when teamSelectorType is 'WINNER_OF' | 'LOER_OF' */
   drawGameId?: string;
   /** used when teamSelectorType is 'RANK_IN_GROUP' */
   groupId?: string;
-  /** used when teamSelectorType is 'RANK_IN_STEP' */
+  /** used when teamSelectorType is 'RANK_INPUT_STEP' or 'RANK_OUTPUT_STEP' */
   stepId?: string;
-  /** used when teamSelectorType is 'RANK_IN_STEP' or 'RANK_IN_GROUP' */
+  /** used when teamSelectorType is 'RANK_INPUT_STEP' or 'RANK_OUTPUT_STEP'  or 'RANK_IN_GROUP' */
   rank?: number;
   /** used 
    *  - when the team is known during the competition. 
@@ -424,10 +442,6 @@ function requirePointCalculationConfig(groupType: GroupType): boolean {
   return groupType === 'POOL'
     || groupType === 'POOL_RET'
     || groupType === 'POOL_3'
-    || groupType === '2_WINS'
-    || groupType === '3_WINS'
-    || groupType === '4_WINS'
-    || groupType === '5_WINS'
     ;
 }
 

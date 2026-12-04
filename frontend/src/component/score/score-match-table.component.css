@@ -1,0 +1,93 @@
+:host {
+  display: block;
+}
+
+:host ::ng-deep .score-match-table {
+  max-width: 100%;
+  width: fit-content;
+}
+
+:host ::ng-deep .score-match-table .p-datatable-table {
+  min-width: 0;
+  width: max-content;
+}
+
+:host ::ng-deep .score-match-table .p-datatable-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+:host ::ng-deep .score-match-table th {
+  text-align: center;
+}
+
+:host ::ng-deep .score-match-table tr.slot-group-light > td {
+  background-color: #eff6ff;
+}
+
+:host ::ng-deep .score-match-table tr.slot-group-white > td {
+  background-color: #ffffff;
+}
+
+.filter-bar {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.unfinished-filter {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.centered-column {
+  text-align: center;
+}
+
+.right-aligned-column {
+  text-align: right;
+}
+
+.finished-cell {
+  text-align: center;
+}
+
+.finished-button {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1.1rem;
+  padding: 0.35rem;
+}
+
+.save-button {
+  margin-right: 0.35rem;
+}
+
+.finished-button:disabled {
+  cursor: wait;
+  opacity: 0.5;
+}
+
+p-inputnumber {
+  display: inline-block;
+  width: 3rem;
+}
+
+:host ::ng-deep p-inputnumber.score-input,
+:host ::ng-deep p-inputnumber.score-input .p-inputnumber-input {
+  max-width: 3rem;
+  width: 3rem;
+}
+
+:host ::ng-deep p-inputnumber.score-input .p-inputnumber-input {
+  padding-inline: 0.4rem;
+}
+
+:host ::ng-deep p-inputnumber.score-input .p-inputnumber-input {
+  text-align: center;
+}

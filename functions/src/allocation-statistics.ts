@@ -375,7 +375,7 @@ async function completeRefereStatsWithGame(
     .filter(ar => isReferee(ar.attendeeRole))
     .map(a => cache.getReferee(a.attendeeId)));
   const division = tournament.divisions.find(d => d.id === game.divisionId)!;
-  const teamIds = [game.homeTeamId, game.awayTeamId];
+  const teamIds = [game.homeTeamId, game.awayTeamId].filter((teamId): teamId is string => Boolean(teamId));
 
   refStats.lastAttendeeAlloc = Math.max(
     refStats.lastAttendeeAlloc,

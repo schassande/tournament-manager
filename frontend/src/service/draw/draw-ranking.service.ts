@@ -4,6 +4,7 @@ import { DrawAbstractService, GroupAllocParams } from "./draw-abstract.service";
 
 @Injectable({ providedIn: 'root' })
 export class DrawRankingService extends DrawAbstractService {
+  constructor(){ super()}
 
   /**
    * Allocates games for a group Type SEMI*: 1vs2,3vs4
@@ -13,24 +14,19 @@ export class DrawRankingService extends DrawAbstractService {
    * @param whatPrefix is the prefix to use for naming the 'what' of a game
    */
   public allocateGroupGames(groupAllocParams : GroupAllocParams) {
-    const { draw, step, group, whatPrefix} =  groupAllocParams;
-    group.games.push({
-      homeTeam: this.getTeamReference(1, step, draw),
-      awayTeam: this.getTeamReference(2, step, draw),
-      id: crypto.randomUUID(),
-      resultRequired: true,
-      round: 1,
-      status: 'DRAWN',
-      what: whatPrefix + '-1vs2',
-    });
-    group.games.push({
-      homeTeam: this.getTeamReference(3, step, draw),
-      awayTeam: this.getTeamReference(4, step, draw),
-      id: crypto.randomUUID(),
-      resultRequired: true,
-      round: 1,
-      status: 'DRAWN',
-      what: whatPrefix + '-3vs4',
-    });
+    const { group, whatPrefix} =  groupAllocParams;
+    for(let idx=0; idx < group.teams.length; idx+=2) {
+      const idxHome = idx;
+      const idxAway = idx + 1;
+      group.games.push({
+        homeTeam: group.teams[idxHome],
+        awayTeam: group.teams[idxAway],
+        id: crypto.randomUUID(),
+        resultRequired: true,
+        round: 1,
+        status: 'DRAWN',
+        what: whatPrefix + '-'+(idxHome+1)+'vs'+(idxAway+1),
+      });
+    }
   }
 }

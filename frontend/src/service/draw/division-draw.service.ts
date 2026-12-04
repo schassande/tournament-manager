@@ -48,31 +48,58 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
   }
 
   /**
-   * It creates the Input teams from the previous step or the Draw. It creates the drawgame based on the drawtype
-   * @param divisionDraw
-   * @param stepPosition
+   * Draws the requested step and any preceding draft steps in step order.
+   * The in-memory draw is restored if one step cannot be drawn.
+   * @param divisionDraw Draw definition being edited.
+   * @param division Division supplying the first-step ranking and short name.
+   * @param stepPosition Position of the requested step.
    */
-  public drawStep(divisionDraw: DivisionDraw, division: Division, stepPosition: number) {
-    const step = divisionDraw.steps[stepPosition];
-    if (!step || step.status !== 'DRAFT') {
-      throw new Error('Only a draft step can be drawn.');
+  public drawStep(divisionDraw: DivisionDraw, division: Division, stepPosition: number): void {
+    const snapshot = JSON.stringify(divisionDraw);
+    try {
+      const step = divisionDraw.steps[stepPosition];
+      if (!step || step.status !== 'DRAFT') {
+        throw new Error('Only a draft step can be drawn.');
+      }
+      for (let position = 0; position <= stepPosition; position++) {
+        if (divisionDraw.steps[position].status === 'DRAFT') {
+          this.drawSingleStep(divisionDraw, division, position);
+        }
+      }
+    } catch (error) {
+      this.restoreDraw(divisionDraw, snapshot);
+      throw error;
     }
-    // allocate input team from the previous step or the Draw
-    if (stepPosition > 0) {
-      step.inputTeams = divisionDraw.steps[stepPosition - 1].outputTeams;
-    }
-    // step.inputTeams.forEach(it => 
-    //  console.log('Step input team', it.rank,':', it.teamId, division.teams.find(t => t.id === it.teamId)?.shortName));
+  }
 
-    // Put teams in groups
+  /** Draws one step after its input ranking is available. */
+  private drawSingleStep(divisionDraw: DivisionDraw, division: Division, stepPosition: number): void {
+    const step = divisionDraw.steps[stepPosition];
+    if (stepPosition > 0) {
+      // the input teams of step are defined on the output teams of the previous step.
+      // it permits to have a loose coupling with the previous step (not depend on the content of the previous step, just the output)
+      const previousStep = divisionDraw.steps[stepPosition - 1];
+      step.inputTeams = divisionDraw.steps[stepPosition - 1].outputTeams
+        .map((_, idx) =>({teamSelectorType: 'RANK_OUTPUT_STEP', rank: idx+1, stepId: previousStep.id }));
+    } // else first step input teams are filled directly at drawing phase.
+
+    // Distribute the input teams into the group of the step
     this.distributeTeamsInGroups(step);
 
-    // allocate games
+    // Allocate the game of the each groupr
     this.allocateGames(divisionDraw, step, division.shortName);
 
+    // Allocate the output teams of the step based on group result
     this.allocateOutputTeams(step);
 
-    if (step.status === 'DRAFT') step.status = 'DRAWN';
+    step.status = 'DRAWN';
+  }
+
+  /** Restores a draw after a failed status cascade. */
+  private restoreDraw(draw: DivisionDraw, snapshot: string): void {
+    const restored = JSON.parse(snapshot) as DivisionDraw;
+    Object.keys(draw).forEach((key) => delete (draw as unknown as Record<string, unknown>)[key]);
+    Object.assign(draw, restored);
   }
 
   //////////////////////////////////////////////////////////////////////////
@@ -93,32 +120,35 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
       );
     }
     // clean teams from the step
-    step.groups.forEach(g => g.teams = []);
+    step.groups.forEach((g) => (g.teams = []));
     step.outputTeams = [];
 
     // the distribution of the teams depends on the strategy
     if (step.groups.length === 1 || step.spreadTeamsAlgo === 'Best teams together') {
-      let idx = 0;
+      let teamIdxInStep = 0;
       step.drawType.groups.forEach((group, groupIdx) => {
-        const next = Math.min(idx + group.nbTeams, step.inputTeams.length);
-        if (idx < step.inputTeams.length) {
-          // console.log('Allocate', next-idx, 'teams to group', step.groups[groupIdx].name);
-          step.groups[groupIdx].teams = step.inputTeams.slice(idx, next);
-          idx = next;
+        step.groups[groupIdx].teams = Array(group.nbTeams);
+        let teamIdxInGroup = 0;
+        while (teamIdxInStep < step.inputTeams.length && teamIdxInGroup < group.nbTeams) {
+          step.groups[groupIdx].teams[teamIdxInGroup] = { teamSelectorType: 'RANK_INPUT_STEP', rank: teamIdxInStep + 1};
+          teamIdxInStep++;
+          teamIdxInGroup++;
         }
       });
-      if (idx < step.inputTeams.length) {
-          // no more space in group ==> put team as output team directly without playing
-          console.log('No group to allocate the ', step.inputTeams.length-idx, 'teams => ouput directly');
-          step.inputTeams.slice(idx, step.inputTeams.length).forEach(it => step.outputTeams.push(it));
+      while (teamIdxInStep < step.inputTeams.length) {
+        // no more space in group ==> put team as output team directly without playing
+        console.log('No group to allocate the input team ' + (teamIdxInStep + 1)+' => ouput directly');
+        step.outputTeams.push({ teamSelectorType: 'RANK_INPUT_STEP', rank: teamIdxInStep + 1, stepId: step.id});
+        teamIdxInStep++;
       }
     } else if (step.spreadTeamsAlgo === 'Spread best teams') {
       let groupIdx = 0;
       let noMoreSpace = false;
-      step.inputTeams.forEach((it) => {
+      step.inputTeams.forEach((_, inputTeamIdx) => {
+        const teamRef: TeamReference = { teamSelectorType: 'RANK_INPUT_STEP', rank: inputTeamIdx + 1, stepId: step.id}
         if (noMoreSpace) {
           // store the team at the end of the output team because there is no group for this team
-          step.outputTeams.push(it);
+          step.outputTeams.push(teamRef);
         } else {
           // find next group needing a team
           const nextGroupIdx = this.findNextGroupNeedingTeam(groupIdx, step);
@@ -126,10 +156,10 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
             // no more space in group ==> put team as output team directly without playing
             console.log('No group to allocate the team => ouput directly');
             noMoreSpace = true;
-            step.outputTeams.push(it);
+            step.outputTeams.push(teamRef);
           } else {
-            console.log('Allocate team', it.rank, ' to group', step.groups[groupIdx].name);
-            step.groups[groupIdx].teams.push(it);
+            console.log('Allocate team', inputTeamIdx + 1, ' to group', step.groups[groupIdx].name);
+            step.groups[groupIdx].teams.push(teamRef);
           }
           // go to next group
           groupIdx = (groupIdx + 1) % step.groups.length;
@@ -137,22 +167,23 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
       });
     } else if (step.spreadTeamsAlgo === 'Random') {
       let noMoreSpace = false;
-      step.inputTeams.forEach((it) => {
+      step.inputTeams.forEach((_, inputTeamIdx) => {
+        const teamRef: TeamReference = { teamSelectorType: 'RANK_INPUT_STEP', rank: inputTeamIdx + 1, stepId: step.id}
         if (noMoreSpace) {
           // store the team at the end of the output team because there is no group for this team
-          step.outputTeams.push(it);
+          step.outputTeams.push(teamRef);
         } else {
           // find next group needing a team
           const groupIdxs = this.findNextGroupsIdx(step);
           if (groupIdxs.length > 0) {
             const groupIdx = (Math.random() * 1000) % groupIdxs.length;
             // console.log('Allocate team', rt.rank, ' to group', step.groups[groupIdx].name);
-            step.groups[groupIdx].teams.push(it);
+            step.groups[groupIdx].teams.push(teamRef);
           } else {
             // no more space in group ==> put team as output team directly without playing
             console.log('No group to allocate the team => ouput directly');
             noMoreSpace = true;
-            step.outputTeams.push(it);
+            step.outputTeams.push(teamRef);
           }
         }
       });
@@ -166,7 +197,7 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
       .join(', ');
     if (error && error.length) throw new Error('Some groupes does not have the required teams: ' + error);
   }
-  
+
   /**
    * Search the index of the next group need a team to add. It starts to search from
    * the groupIdx. If no group is found after this index, the search is restarted from
@@ -225,7 +256,7 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
     const whatPrefix = divisionShortName + '-' + step.name;
     step.groups.forEach((group, groupIdx) => {
       const groupDesc: DrawTypeSubGroup = step.drawType.groups[groupIdx];
-      this.allocateGroupGames(draw, step, group, groupDesc, whatPrefix+'-'+group.name);
+      this.allocateGroupGames(draw, step, group, groupDesc, whatPrefix + '-' + group.name);
       if (group.games.length !== groupDesc.nbGames) {
         throw new Error(
           'Expected ' + groupDesc.nbGames + ' but ' + group.games.length + ' are allocated in group ' + group.name,
@@ -243,8 +274,14 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
    * @param whatPrefix is the prefix to use for naming the 'what' of a game
    * @throws Error when the group type is not supported.
    */
-  private allocateGroupGames(draw: DivisionDraw, step: Step, group: Group, groupDesc: DrawTypeSubGroup, whatPrefix: string) {
-    const groupAllocParams : GroupAllocParams = {draw, step, group, groupDesc, whatPrefix};
+  private allocateGroupGames(
+    draw: DivisionDraw,
+    step: Step,
+    group: Group,
+    groupDesc: DrawTypeSubGroup,
+    whatPrefix: string,
+  ) {
+    const groupAllocParams: GroupAllocParams = { draw, step, group, groupDesc, whatPrefix };
     switch (groupDesc.groupType) {
       case 'NONE':
         return;
@@ -254,11 +291,11 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
       case '5_WINS':
         return this.drawWinsService.allocateGroupGames(groupAllocParams);
       case 'POOL':
-        return this.drawPoolService.allocateGroupGames({...groupAllocParams, nbGamePerCouple: 1});
+        return this.drawPoolService.allocateGroupGames({ ...groupAllocParams, nbGamePerCouple: 1 });
       case 'POOL_RET':
-        return this.drawPoolService.allocateGroupGames({...groupAllocParams, nbGamePerCouple: 2});
+        return this.drawPoolService.allocateGroupGames({ ...groupAllocParams, nbGamePerCouple: 2 });
       case 'POOL_3':
-        return this.drawPoolService.allocateGroupGames({...groupAllocParams, nbGamePerCouple: 3});
+        return this.drawPoolService.allocateGroupGames({ ...groupAllocParams, nbGamePerCouple: 3 });
       case 'SEMI':
       case 'RANKING':
         return this.drawRankingService.allocateGroupGames(groupAllocParams);
@@ -275,28 +312,27 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
   //////////////////////////////////////////////////////////////////////////
 
   private allocateOutputTeams(step: Step) {
-    let trs: TeamReference[] = []
+    let trs: TeamReference[] = [];
     if (step.groups.length === 1 || step.ouputTeamRankingStrategy === 'GROUP_ORDER') {
       // iterator over teach by using the result of the group.
-      step.groups.forEach(group => {
-        for (let teamIdx = 0; teamIdx < group.teams.length; teamIdx++) {        
-          trs.push(this.getOuputTeamReferenceFromGroup(group, teamIdx+1));
+      step.groups.forEach((group) => {
+        for (let teamIdx = 0; teamIdx < group.teams.length; teamIdx++) {
+          trs.push(this.getOuputTeamReferenceFromGroup(group, teamIdx + 1));
         }
       });
-
     } else if (step.ouputTeamRankingStrategy === 'BEST_TOGETHER') {
       // Take the first of each group, then the second of each group
-      const maxTeams = step.drawType.groups.map(groupDesc => groupDesc.nbTeams).reduce((a,b) => Math.max(a,b), 0)
-      // iterator over rank 
+      const maxTeams = step.drawType.groups.map((groupDesc) => groupDesc.nbTeams).reduce((a, b) => Math.max(a, b), 0);
+      // iterator over rank
       for (let teamIdx = 0; teamIdx < maxTeams; teamIdx++) {
         step.groups
           // Keep groups having the team at the expected rank
           .filter((group, gropuIdx) => teamIdx < step.drawType.groups[gropuIdx].nbTeams)
           // foreach group take the team at the rank
-          .forEach(group => trs.push(this.getOuputTeamReferenceFromGroup(group, teamIdx+1)));        
+          .forEach((group) => trs.push(this.getOuputTeamReferenceFromGroup(group, teamIdx + 1)));
       }
     }
-    // insert the ouput team from the groups at the beginning of the list, 
+    // insert the ouput team from the groups at the beginning of the list,
     // because teams could not play during this step
     step.outputTeams = [...trs, ...step.outputTeams];
   }
@@ -304,17 +340,15 @@ export class DivisionDrawService extends AbstractPersistentDataService<DivisionD
     if ('ouputTeams' in group.specificData) {
       const otrs = (group.specificData as SpecificDataCup).ouputTeams;
       if (otrs && otrs.length > 0) {
-        const tr = otrs.find(otr => otr.rank === rank);
+        const tr = otrs.find((otr) => otr.rank === rank);
         if (tr) {
           return tr;
         }
-        throw new Error('Internal error: group.specificData.outputTeams does not contains a team ranked '+ rank);
+        throw new Error('Internal error: group.specificData.outputTeams does not contains a team ranked ' + rank);
       }
-      throw new Error('Internal error: group.specificData.outputTeams does not contains any team'+ otrs);
+      throw new Error('Internal error: group.specificData.outputTeams does not contains any team' + otrs);
     } else {
-      return { teamSelectorType: 'RANK_IN_GROUP', rank: rank, groupId: group.id }
+      return { teamSelectorType: 'RANK_IN_GROUP', rank: rank, groupId: group.id };
     }
   }
-
 }
-

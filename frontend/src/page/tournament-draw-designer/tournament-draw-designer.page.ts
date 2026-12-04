@@ -7,6 +7,7 @@ import {
   Division,
   DivisionDraw,
   DrawType,
+  Game,
   GroupNames,
   Group,
   PointCalculation,
@@ -16,6 +17,7 @@ import {
   SpreadTeamsAlgo,
   TeamReference,
   SpecificDataCup,
+  SpecificDataPool,
 } from '@tournament-manager/persistent-data-model';
 import { ConfirmationService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
@@ -45,6 +47,7 @@ const OUTPUT_TEAM_RANKING_STRATEGIES: { label: string; value: OuputTeamRankingSt
 ];
 
 const SUCCESS_MESSAGE_DURATION_MS = 3000;
+const POINT_CALCULATION_GROUP_TYPES = new Set(['POOL', 'POOL_RET', 'POOL_3']);
 
 /** Edits persisted competition structure for one tournament division. */
 @Component({
@@ -115,6 +118,7 @@ export class TournamentDrawDesignerPage implements OnDestroy, OnInit {
           return;
         }
         this.tournament.set(tournament);
+        this.normalizePointCalculationIds(draws);
         this.draws.set(draws);
         this.drawTypes.set(drawTypes);
         this.managers.set(managers);
@@ -305,45 +309,80 @@ export class TournamentDrawDesignerPage implements OnDestroy, OnInit {
   private persistReturnStepToDraft(step: Step): void {
     const draw = this.selectedDraw();
     const tournament = this.tournament();
-    if (!draw || !tournament) return;
+    const stepPosition = draw?.steps.findIndex((candidate) => candidate.id === step.id) ?? -1;
+    if (!draw || !tournament || stepPosition < 0) return;
+    const snapshot = JSON.stringify(draw);
+    const stepsToReset = draw.steps.slice(stepPosition).reverse();
     this.gameService
       .byTournament(tournament.id)
       .pipe(take(1))
       .subscribe({
         next: (games) => {
-          const drawGameIds = new Set(step.groups.flatMap((group) => group.games.map((drawGame) => drawGame.id)));
-          const linkedGameIds = new Set(
-            step.groups.flatMap((group) => group.games.map((drawGame) => drawGame.gameId).filter(Boolean)),
-          );
-          const linkedGames = games.filter(
-            (game) =>
-              game.scheduleInfo?.stepId === step.id ||
-              drawGameIds.has(game.scheduleInfo?.drawGameId ?? '') ||
-              linkedGameIds.has(game.id),
-          );
-          Promise.all(linkedGames.map((game) => this.gameService.delete(game.id)))
+          this.resetStepsToDraft(stepsToReset, games)
             .then(() => {
-              step.groups.forEach((group) => {
-                group.games = [];
-                group.teams = [];
-                if ('ouputTeams' in group.specificData) {
-                  (group.specificData as SpecificDataCup).ouputTeams  = [];
-                }
-              });
-              step.outputTeams = [];
-              step.status = 'DRAFT';
               this.drawService.save(draw).subscribe({
                 next: (saved) => {
                   this.draws.update((draws) => draws.map((item) => (item.id === saved.id ? saved : item)));
-                  this.showMessage('Step returned to draft.');
+                  this.showMessage('Step and following steps returned to draft.');
                 },
-                error: (err: unknown) => this.reportError('Unable to return the step to draft.', err),
+                error: (err: unknown) => {
+                  this.restoreDrawSnapshot(draw, snapshot);
+                  this.reportError('Unable to return the steps to draft.', err);
+                },
               });
             })
-            .catch((err: unknown) => this.reportError('Unable to delete the step games.', err));
+            .catch((err: unknown) => {
+              this.restoreDrawSnapshot(draw, snapshot);
+              this.reportError('Unable to return the steps to draft.', err);
+            });
         },
         error: (err: unknown) => this.reportError('Unable to load the step games.', err),
       });
+  }
+
+  /** Resets steps in descending order so later steps never depend on stale output teams. */
+  private async resetStepsToDraft(steps: Step[], games: Game[]): Promise<void> {
+    for (const step of steps) {
+      if (step.status === 'DRAFT') continue;
+      if (!['DRAWN', 'PLANIFYING', 'PLANIFIED'].includes(step.status)) {
+        throw new Error(`Step ${step.name} cannot be returned to draft from ${step.status}.`);
+      }
+      await this.deleteLinkedStepGames(step, games);
+      step.groups.forEach((group) => {
+        group.games = [];
+        group.teams = [];
+        if ('ouputTeams' in group.specificData) {
+          (group.specificData as SpecificDataCup).ouputTeams = [];
+        }
+      });
+      step.outputTeams = [];
+      step.status = 'DRAFT';
+    }
+  }
+
+  /** Deletes all real games linked to a step before clearing its draw games. */
+  private deleteLinkedStepGames(step: Step, games: Game[]): Promise<void> {
+    const drawGameIds = new Set(step.groups.flatMap((group) => group.games.map((drawGame) => drawGame.id)));
+    const linkedGameIds = new Set(
+      step.groups.flatMap((group) => group.games.map((drawGame) => drawGame.gameId).filter(Boolean)),
+    );
+    const linkedGames = games.filter(
+      (game) =>
+        game.scheduleInfo?.stepId === step.id ||
+        drawGameIds.has(game.scheduleInfo?.drawGameId ?? '') ||
+        linkedGameIds.has(game.id),
+    );
+    return linkedGames.reduce(
+      (promise, game) => promise.then(() => this.gameService.delete(game.id).then(() => undefined)),
+      Promise.resolve(),
+    );
+  }
+
+  /** Restores the selected draw after a failed cascade or save. */
+  private restoreDrawSnapshot(draw: DivisionDraw, snapshot: string): void {
+    const restored = JSON.parse(snapshot) as DivisionDraw;
+    Object.keys(draw).forEach((key) => delete (draw as unknown as Record<string, unknown>)[key]);
+    Object.assign(draw, restored);
   }
 
   /** Cancels a step without changing its draw games or real games. */
@@ -372,6 +411,10 @@ export class TournamentDrawDesignerPage implements OnDestroy, OnInit {
     }
     if (draw.steps.some((step) => step.drawType.requirePointCalculationConfig) && !draw.pointCalculations.length) {
       this.error.set('At least one point calculation is required by the configured steps.');
+      return;
+    }
+    if (draw.steps.some((step) => this.requiresPointCalculation(step) && !this.stepCalculationId(step))) {
+      this.error.set('Each step requiring points must have a point calculation selected.');
       return;
     }
     this.saving.set(true);
@@ -516,6 +559,27 @@ export class TournamentDrawDesignerPage implements OnDestroy, OnInit {
     return step.drawType;
   }
 
+  /** Returns whether at least one group in the step requires point calculation configuration. */
+  requiresPointCalculation(step: Step): boolean {
+    return this.pointCalculationGroupIndexes(step).length > 0;
+  }
+
+  /** Returns the point calculation selected by the first configured group in a step. */
+  stepCalculationId(step: Step): string {
+    const groupIndex = this.pointCalculationGroupIndexes(step)[0];
+    if (groupIndex === undefined) return '';
+    return (step.groups[groupIndex].specificData as SpecificDataPool).pointCalculationId ?? '';
+  }
+
+  /** Applies one point calculation to every point-based group in a step. */
+  stepCalculationChanged(step: Step, pointCalculationId: string): void {
+    if (!this.selectedDraw()?.pointCalculations.some((calculation) => calculation.id === pointCalculationId)) return;
+    this.pointCalculationGroupIndexes(step).forEach((groupIndex) => {
+      const group = step.groups[groupIndex];
+      group.specificData = { ...group.specificData, pointCalculationId };
+    });
+  }
+
   /** Returns the persisted template identifier matching a step's draw definition. */
   stepDrawTypeId(step: Step): string | undefined {
     return this.drawTypes().find(
@@ -609,6 +673,36 @@ export class TournamentDrawDesignerPage implements OnDestroy, OnInit {
 
   private selectFirstPointCalculation(): void {
     this.selectedPointCalculationId.set(this.selectedDraw()?.pointCalculations[0]?.id ?? '');
+  }
+
+  /** Repairs inconsistent point calculation references across groups of the same step in memory. */
+  private normalizePointCalculationIds(draws: DivisionDraw[]): void {
+    draws.forEach((draw) =>
+      draw.steps.forEach((step) => {
+        const groupIndexes = this.pointCalculationGroupIndexes(step);
+        const firstGroupIndex = groupIndexes[0];
+        if (firstGroupIndex === undefined) return;
+        const pointCalculationId = (step.groups[firstGroupIndex].specificData as SpecificDataPool).pointCalculationId;
+        groupIndexes.slice(1).forEach((groupIndex) => {
+          const group = step.groups[groupIndex];
+          const specificData = { ...group.specificData } as Record<string, unknown>;
+          if (pointCalculationId) specificData['pointCalculationId'] = pointCalculationId;
+          else delete specificData['pointCalculationId'];
+          group.specificData = specificData;
+        });
+      }),
+    );
+  }
+
+  /** Returns the positions of groups whose type requires a point calculation. */
+  private pointCalculationGroupIndexes(step: Step): number[] {
+    return step.drawType.groups
+      .map((group) =>
+        POINT_CALCULATION_GROUP_TYPES.has(group.groupType)
+          ? step.groups.findIndex((candidate) => candidate.position === group.position)
+          : -1,
+      )
+      .filter((index) => index >= 0);
   }
 
   /** Persists the removal of a confirmed draft step and restores it if saving fails. */

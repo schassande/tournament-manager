@@ -1,0 +1,43 @@
+@if (loading()) {
+<div class="loading-state" role="status" aria-live="polite">
+  <p-progressSpinner ariaLabel="Loading score management" />
+  <span>Loading scores...</span>
+</div>
+} @else if (error() && !tournament()) {
+<p-message severity="error" role="alert">{{ error() }}</p-message>
+} @else { @if (error()) {
+<p-message severity="error" role="alert">{{ error() }}</p-message>
+} @if (message()) {
+<p-message severity="success" role="status">{{ message() }}</p-message>
+}
+
+<section class="score-section" aria-label="Score summary">
+  <app-score-statistics [dayRows]="dayRows()" [dayColumns]="dayColumns()" [stepRows]="stepRows()" />
+</section>
+
+<section class="score-section">
+  <h2>Matches</h2>
+  <app-score-match-table
+    [rows]="matchRows()"
+    [pendingIds]="pendingIds()"
+    [scoreDrafts]="scoreDrafts()"
+    [errorMessage]="error()"
+    (scoreChanged)="updateScoreDraft($event)"
+    (saveRequested)="saveDraft($event)"
+    (finishedRequested)="requestFinishedToggle($event)" />
+</section>
+}
+
+<p-dialog
+  header="Reopen match"
+  [visible]="confirmReopenVisible()"
+  [modal]="true"
+  [closable]="false"
+  [closeOnEscape]="false"
+  [style]="{ width: '30rem', maxWidth: '95vw' }">
+  <p>Reopening this match will make its result editable again. Continue?</p>
+  <ng-template #footer>
+    <p-button label="Cancel" severity="secondary" (click)="cancelReopen()" />
+    <p-button label="Reopen" (click)="confirmReopen()" />
+  </ng-template>
+</p-dialog>

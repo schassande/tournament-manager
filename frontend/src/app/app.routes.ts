@@ -112,6 +112,13 @@ export const routes: Routes = [
     canActivate: [AuthGuard],
   },
   {
+    path: 'tournament/:tournamentId/manage-score',
+    loadComponent: () =>
+      import('../page/tournament-manage-score/tournament-manage-score.page').then((m) => m.TournamentManageScorePage),
+    data: { title: 'Manage scores' },
+    canActivate: [AuthGuard],
+  },
+  {
     path: 'tournament/:tournamentId/draw-planning',
     loadComponent: () =>
       import('../page/tournament-draw-planning/tournament-draw-planning.page').then(

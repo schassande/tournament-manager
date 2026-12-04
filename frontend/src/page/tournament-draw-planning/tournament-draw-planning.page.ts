@@ -321,9 +321,11 @@ export class TournamentDrawPlanningPage implements OnDestroy, OnInit {
     switch (reference?.teamSelectorType) {
       case 'RANK_IN_GROUP':
         return this.rankName(reference.rank!) + ' of group ' + this.getGroupName(reference.groupId, item);
-      case 'RANK_IN_STEP': {
-        return this.rankName(reference.rank!) + ' of step ' + this.getStepName(reference.stepId, item);
-      }
+      case 'RANK_INPUT_STEP':
+        return this.rankName(reference.rank!) + ' of input step ' + this.getStepName(reference.stepId, item);
+      case 'RANK_OUTPUT_STEP':
+        return this.rankName(reference.rank!) + ' of output step ' + this.getStepName(reference.stepId, item);
+      
       case 'WINNER_OF':
         return 'Winner of ' + this.getGamewhat(reference.drawGameId, item);
       case 'LOSER_OF':

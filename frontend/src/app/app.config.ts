@@ -18,6 +18,7 @@ import { ConfirmationService } from 'primeng/api';
 import { DialogService } from 'primeng/dynamicdialog';
 import { catchError, of, take } from 'rxjs';
 import { UserService } from '../service/user.service';
+import TouchTournamentTheme from './theme/touch-tournament-theme';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -41,5 +42,13 @@ export const appConfig: ApplicationConfig = {
     ),
     ConfirmationService,
     DialogService,
+    providePrimeNG({
+      theme: {
+        preset: TouchTournamentTheme,
+        options: {
+          darkModeSelector: '.app-dark'
+        }
+      }
+    })
   ],
 };

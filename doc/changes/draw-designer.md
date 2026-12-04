@@ -1,6 +1,6 @@
 # Draw Designer
 
-Last updated: 2026-11-20
+Last updated: 2026-12-01
 
 ## Objective
 
@@ -75,6 +75,7 @@ The action bar contains:
 - Each step displays its group table as the value of a `Groups` form field and provides actions below the table to apply neutral or ranked group names from the shared `GroupNames` definitions.
 - The draw-type Select displays the selected `DrawType.description` below it when present; otherwise it displays the default group/game count summary.
 - Saving is refused when any configured step requires point calculation and the draw has no point calculation defined.
+- Saving is refused when a step requiring point calculation has no selected calculation.
 - Saving is refused when the draw contains no step.
 - The selected draw status and its activation/deactivation and deletion actions are displayed in a second row below.
 - An action to delete the selected draw. Refuse deletion when the draw is active or contains a planified, running, or finished match.
@@ -101,6 +102,10 @@ Each step is displayed in a card containing:
 - The selected draw type's group count and game count.
 - A group table with columns: team count, draw/group type, game count, group name, and point-calculation name.
 - The first three group columns are read-only and come from the selected draw type. The group name is editable. The point-calculation column is shown only when the group type requires point-calculation configuration.
+- When at least one group type in a step requires point-calculation configuration, display a `Calculation` PrimeNG Select at the end of the step form. It uses the first requiring group's `specificData.pointCalculationId` as its value and displays point-calculation names rather than identifiers.
+- If the draw has no point calculations, replace the Select with a red message asking the manager to create a point calculation in the section below.
+- The Select is enabled only when the step status is `DRAFT`. Changing it assigns the selected identifier to every group in the step whose type requires point-calculation configuration.
+- When loading the draw, if requiring groups in one step reference different point calculations, copy the first requiring group's value to all other requiring groups in memory before editing or saving.
 - The step status in the top-right corner.
 
 The steps section also contains an `Add step` action. It appends a `DRAFT` step, assigns the next position, uses the first compatible enabled `PDrawType`, initializes its groups without draw games, and copies the division team order into the first step's input ranking. The action is disabled while the draw is locked by a running or finished step. If no compatible enabled `PDrawType` exists, the action remains visible and the page displays an explicit initialization/activation warning.
@@ -123,7 +128,11 @@ Each `Step` follows this lifecycle:
 
 The Draw Designer exposes a step action to move a `DRAFT` step to `DRAWN`. The action invokes `DivisionDrawService.drawStep`, which allocates the step's teams and creates its draw games. The generated draw games have status `DRAWN`.
 
+When a manager requests drawing a step, every preceding step that is still `DRAFT` is drawn first, in ascending step order. Preceding steps that are already `DRAWN` or in a later status are left unchanged. If drawing one preceding step fails, the cascade stops immediately and the requested step is not drawn. The cascade is prepared and persisted as one draw update; a failure does not persist a partially applied cascade.
+
 The Draw Designer exposes a step action to request a return from `DRAWN`, `PLANIFYING`, or `PLANIFIED` to `DRAFT`. The action requires a PrimeNG confirmation dialog. The confirmation explicitly warns that the linked real games and the step's draw games will be permanently deleted. Before `RUNNING`, the operation must make the step editable again by deleting these records.
+
+When the manager confirms returning a step to `DRAFT`, every following step is also returned to `DRAFT`, in descending step order. Steps that are already `DRAFT` remain unchanged. The linked real games, draw games, and output-team data of each affected step are removed using the existing return-to-draft behavior. If processing one following step fails, the cascade stops immediately and the draw status update is not persisted as a partial cascade.
 
 The Draw Designer exposes cancellation only for a `RUNNING` step. Cancellation only changes the step status to `CANCELED`.
 
@@ -324,6 +333,7 @@ The `PDrawTypeService` must use Firestore-generated identifiers for newly persis
 - Implement draft-step deletion in the Draw Designer next to the `Draw` action, using the existing draw persistence service to persist the updated ordered step list immediately after confirmation.
 - Add tests for draw generation, active-draw uniqueness, allocation/deallocation, duplicate-team validation, repair behavior, and public rendering logic as applicable to the existing test setup.
 - Centralize step lifecycle computation in a reusable service or domain helper used by Draw Designer, Draw Planning, and game-status update flows. The computation must inspect all draw games in the step and their linked real games rather than relying only on a UI-local status.
+- Implement step status cascades in the Draw Designer domain/persistence flow: drawing processes preceding draft steps in ascending order, while returning to draft processes following steps in descending order. Preserve already-valid statuses, stop on the first error, and persist the resulting draw only after the complete cascade succeeds.
 - Use `DrawGame.status` as the authoritative started/finished indicator: `PLAYING` starts the step lifecycle, and all draw games must be `FINISHED` before the step becomes `FINISHED`.
 - Review and update documentation for every functional or technical behavior change.
 
@@ -342,6 +352,7 @@ The `PDrawTypeService` must use Firestore-generated identifiers for newly persis
 - A manager can add a step when the draw is editable; missing compatible draw types produce an explicit warning rather than a silently disabled action.
 - A manager can deactivate the selected active draw.
 - Team ordering, point calculations, group names, and applicable configuration persist and reload correctly.
+- Point-calculation selection is shown only for steps containing requiring group types, is editable only in `DRAFT`, propagates to every requiring group in the step, and repairs mismatched persisted references on load.
 - A manager can allocate, move, swap, and deallocate matches with immediate persistence.
 - Invalid duplicate-team allocations are rejected without changing the schedule.
 - Loading repairs the invalid persisted cases listed above and informs the user when repairs occurred.
@@ -357,12 +368,14 @@ The `PDrawTypeService` must use Firestore-generated identifiers for newly persis
 - Draw-type initialization, retry safety, Firestore-generated identifiers, enabled defaults, and non-admin rejection.
 - Draw edit lock for `RUNNING` and `FINISHED` steps.
 - Step lifecycle transitions, including drawing, return-to-draft confirmation, allocation/deallocation, running, finished, cancellation, and legacy `DRAWED` normalization.
+- Step status cascades: draw preceding draft steps in ascending order, leave later-status predecessors unchanged, stop and avoid partial persistence on a draw error, and return following steps to draft in descending order after confirmation.
 - Output team ranking strategy display, editing, default initialization, and persistence for legacy steps.
 - Cancellation is available only from `RUNNING` and remains status-only.
 - Draw-type filtering, group regeneration, and save-time draw-game creation/deletion.
 - Adding a step, default position/status, first-step team ranking, and locked-state behavior.
 - Draft-step deletion visibility, PrimeNG confirmation, ordered-list update, and immediate persistence.
 - Team ordering and point-calculation persistence.
+- Step-level point-calculation selection, missing-calculation warning, propagation, load-time normalization, and status-based enablement.
 - Allocation, move, swap, deallocation, and status transitions.
 - Duplicate-team same-timeslot rejection.
 - Planning-load repair rules and generic repair notification.

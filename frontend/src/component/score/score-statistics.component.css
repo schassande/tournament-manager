@@ -1,0 +1,27 @@
+:host {
+  display: block;
+}
+
+:host ::ng-deep .score-statistics-table {
+  max-width: 100%;
+  width: fit-content;
+}
+
+:host ::ng-deep .score-statistics-table .p-datatable-table {
+  min-width: 0;
+  width: max-content;
+}
+
+:host ::ng-deep .score-statistics-table .p-datatable-wrapper {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+:host ::ng-deep .score-statistics-table th,
+:host ::ng-deep .score-statistics-table td {
+  text-align: center;
+}
+
+.empty-draw {
+  text-align: center;
+}

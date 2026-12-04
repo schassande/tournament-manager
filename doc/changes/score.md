@@ -1,88 +1,168 @@
-# Gestion des scores
+# Score management
 
-Lorsque le draw est géré dans l'application (Module 'DRAW_DESIGNER' activé), alors l'application doit permettre de gérer les scores des matches et de faire avancer la competition de chaque division via la page 'manage-score'.
+Last updated: 2026-12-04
 
-Cette page est accessible seuelement pour le gestionnaire de score (AttendeeRole == ResultManager) ou par les gestionnaires du tournoi.
+## Objective
 
-Cette page contient 3 tableaux : 
-- le tableau des matches
-- Le tableau des statistiques par division et par Step
-- Le tableau des statistiques par division et par jour
+When the `DRAW_DESIGNER` module is enabled for a tournament, provide a `manage-score` page for entering match scores, locking or reopening match results, and monitoring competition progress for each division.
 
-## Le tableau des matches
+## Scope
 
-Ce tableau affiche les matches (DrawGame et le Game associé) de la compétition. 
+### In scope
 
-Au dessus du tableau se trouve une barre de filtre permettant de limiter les matchs visibles dans le tableau. 
-La barre de filtre permet de filtrer par :
-- Un jour: Un Select PrimeNG entre les jours de la competition
-- Une division: un Select PrimeNG entre les divisions qui ont des matches planifiés
-- un terrain: un Select PrimeNG entre les terrains qui ont des matches planifiés
-- Les matches non finis. Case coché "Unfinished only"
+- A score-management page containing a match table and a combined division/day/step progress statistics table.
+- Frontend filtering of the tournament's games.
+- Editing scores for unfinished draw games.
+- Toggling the finished state of an allocated draw game.
+- Delegating score changes and their draw consequences to the backend `setGameScore` function in `functions/src/draw/draw-manager.ts`.
+- PrimeNG-based UI components.
 
-Le tableau contient les colonnes suivantes :
+### Out of scope
+
+- Defining or editing draw structures.
+- Allocating draw games to days, timeslots, or fields.
+- Managing tournaments, divisions, teams, or attendees.
+- Non-draw tournaments unless explicitly decided otherwise.
+
+## Functional requirements
+
+### Access
+
+- The page is available only to attendees with the `ResultManager` role or to tournament managers.
+- The page is relevant when `DRAW_DESIGNER` is enabled for the tournament.
+- The route is `/tournament/:tournamentId/manage-score`.
+- Add the entry at the end of the existing `Games` menu section.
+- Display the entry only to users with `TournamentManager` or `ResultManager`.
+
+### Match table
+
+The page displays each tournament match with its associated `DrawGame` and the following columns:
+
 - Day
 - Timeslot
 - Field
 - Division
-- What (Game.what)
-- Team A : le nom de l'équipe home
-- Score A : le score de l'équipe home
-- Score B : le score de l'équipe away
-- Team B : le nom de l'équipe away
+- What (`Game.what`)
+- Team A (home team name)
+- Score A (home-team score)
+- Score B (away-team score)
+- Team B (away team name)
 - Finished
 
-La colonne Finished contient un icone de cadena avec 2 états:
-- un icone de cadena ouvert lorsque le score du match n'est pas fini (DrawGame.status !== 'FINISHED').
-- un icone de cadena fermé lorsque le score du match est fini (DrawGame.status === 'FINISHED')
-Un click sur l'icone de cadenas (ouvert ou fermé) inverse le statut. 
+The filter bar supports:
 
-Pour un match non fini, les cases correspondant à 'Score A' et à 'Score B' sont éditables. Il s'agit d'un nombre compris en 0 et 99. Le input primeng sera limité à cette taille de nombre (2 digits). Pour un match fini, les cases correspondant à 'Score A' et à 'Score B' ne sont pas éditables, mais du simple texte.
+- Day: a PrimeNG select containing competition days.
+- Division: a PrimeNG select containing divisions with scheduled matches.
+- Field: a PrimeNG select containing fields with scheduled matches.
+- Unfinished only: a checkbox that keeps only unfinished matches.
 
-### Lien entre filtre et le tableau
-- La colonne Day doit être masquée si le filtre par jour est activé.
-- La colonne Division doit être masquée si le filtre par division est activé.
-- La colonne Field doit être masquée si le filtre par Field est activé.
+When a day filter is active, hide the Day column. When a division filter is active, hide the Division column. When a field filter is active, hide the Field column.
 
-### Règles de gestion : 
-- Dans une step, si tous les matches (Game) de la step ne sont pas finis alors le statut de la step est PLANIFIED.
-- Dans une step, si tous les matches (Game) de la step sont finis alors le statut de la step est FINISHED.
-- Dans une step, si au moins un match (Game) est fini et au moins un match n'est pas fini alors le statut de la step est RUNNING.
-- Par défaut le score est 0-0.
-- Lorsque l'utilisateur change le score d'une des 2 équipes ou le statut d'un match (DrawGame), il faut appeler la fonction backend setGameScore du fichier draw-manager.ts en passant le score des 2 équipes et le noueau statut.
+For an unfinished match, Score A and Score B are editable numeric PrimeNG inputs with values from 0 to 99 and a maximum of two digits. Clicking an editable score selects its complete value so the next typed value replaces it. For a finished match, the scores are displayed as text.
 
-### Exigences d'implementation
+Keyboard navigation moves from Score A to Score B with the right arrow when the caret is at the end of Score A, and from Score B to Score A with the left arrow when the caret is at the beginning of Score B. Up and down arrows move to the same score column in the previous or next visible match without changing the score value.
 
-- Ce tableau sera un composant dédié. 
-- Le filtrage est réalisé coté frontend car une competition va contenir au maximum environ 500 match. Cette quantité est donc gérable coté front end.
-- Afin d'être efficace, le chargement des matches doit être réaliser en une seul requete : tous les Game de la competition (tournamentId). Ce chargement est fait au niveau de la page qui passe les données à ce composant
-- L'implementation des logiques métier de mise à jour des scores, du verrouillage et de leur conséquences sur les données (statut de step, calcul des points), s'effectue coté backend dans une fonction car l'utilisateur qui modifie un score n'a pas forcément le droit de modifier les données des steps.
-- Utilisation de PrimeNG
+Pressing Enter moves from Score A to Score B on the same match, then from Score B to Score A on the next visible match.
 
+The match table is always ordered by tournament day order, then timeslot start time, then field display order.
 
-## Le tableau des statistiques par division et par Step
+The match table and the combined progress-statistics table use intrinsic content width and must not stretch to fill the page; on narrow screens they may scroll horizontally.
 
-Ce tableau contient 1 ligne par division et 1 colonne par Step.
-Le contenu d'une cellule est le nom de la Step et en dessous % de match finis dans la step. 
-Comme le nombre de step n'est pas identique pour chaque division, il se peut que certaines case soient vides en fin de ligne.
-Si une division n'a pas de DivisionDraw actif alors la ligne est affichée mais les cases correspondant au step sont fusionnés en une seule. Elle contient un message indiquant qu'il n'y a pas de DivisionDraw pour cette division.
+Rows belonging to the same day and timeslot share one background color. The background alternates between light blue and white for each successive day/timeslot block in the currently visible, filtered table.
 
-### Exigences d'implementation
+The Finished column displays an unlocked icon when `DrawGame.status !== 'FINISHED'` and a locked icon when `DrawGame.status === 'FINISHED'`. Clicking the unlocked icon saves the current scores and marks the match as finished. Clicking the locked icon requests reopening the match.
 
-- Ce tableau sera un composant dédié. 
-- Afin d'être efficace, le chargement des matches doit être réaliser en une seul requete : tous les Game de la competition (tournamentId). Ce chargement est fait au niveau de la page qui passe les données à ce composant. Ces données sont les mêmes que pour les autres tableaux. Il faut donc charger 1 seule fois les données pour les passes aux 3 tableaux
-- Le calcul des statistiques est fait par le composant à la volée à partir des données brutes des Game/DrawGame.
+When an unfinished match has locally modified scores, a Save icon is displayed before the lock icon. Clicking Save persists both scores while keeping the match unfinished. Finished matches never display the Save icon because their scores are read-only.
 
-## Le tableau des statistiques par division et par jour
+### Combined division/day/step statistics
 
-Ce tableau contient 1 ligne par division et 1 colonne par jour.
-Le contenu d'une cellule est le  % de match finis du jour. 
-Certaines divisions pourrait ne pas joueur certains jours. Dans ce cas, la case contient un message indiquant "no game".
-Si une division n'a pas de DivisionDraw actif alors la ligne est affichée mais les cases correspondant au step sont fusionnés en une seule. Elle contient un message indiquant qu'il n'y a pas de DivisionDraw pour cette division.
+- Display one row per tournament division, one column per competition day, and one column per step.
+- Place the day columns before the step columns.
+- Each populated day cell displays the percentage of matches finished on that day.
+- Each populated step cell displays the step name and the percentage of matches finished in that step.
+- Because divisions may contain different numbers of steps, trailing cells may be empty.
+- If a division has no games on a day, display `no game`.
+- If a division has no active `DivisionDraw`, display the division row and merge all day and step cells into one cell containing a message that no `DivisionDraw` exists for that division.
 
+## Business rules
 
-### Exigences d'implementation
+- The default score is 0-0 when no score has been recorded.
+- Score edits are kept as local drafts and do not call the backend directly.
+- The Save action calls `setGameScore` with the game identifier, both draft scores, and `finished: false`.
+- The unlocked Finished action calls `setGameScore` with the current scores and `finished: true`.
+- The backend is authoritative for score validation, draw-game status changes, point calculations, dependent-team updates, and derived step/group data.
+- When `Game.resultRequired` is true, a tied score is rejected by the backend.
+- Preserve the existing step lifecycle during score management: keep `PLANIFYING`/`PLANIFIED` before results start, set the step to `RUNNING` when at least one playable match is finished, set it to `FINISHED` when every playable match is finished, and return it to `RUNNING` when a finished match is reopened. `CANCELED` matches are excluded from the playable-match completion check.
+- Statistics use playable, non-canceled `DrawGame` records as the denominator. Day statistics include only games allocated to the relevant day; unallocated games are not included in any day column.
 
-- Ce tableau sera un composant dédié. 
-- Afin d'être efficace, le chargement des matches doit être réaliser en une seul requete : tous les Game de la competition (tournamentId). Ce chargement est fait au niveau de la page qui passe les données à ce composant. Ces données sont les mêmes que pour les autres tableaux. Il faut donc charger 1 seule fois les données pour les passes aux 3 tableaux
-- Le calcul des statistiques est fait par le composant à la volée à partir des données brutes des Game/DrawGame.
+## User interface and workflow
+
+- The page loads the tournament context and all tournament games once, then passes the shared raw data to the three dedicated child components.
+- The match table, step-statistics table, and day-statistics table are separate components.
+- The combined day/step statistics table appears above the match table as the score summary.
+- Filtering is performed in the frontend because a tournament is expected to contain approximately 500 matches at most.
+- Do not save score changes automatically after each modification. Display a Save action for an unfinished row with modified scores. Disable the affected row while a callable operation is pending, display a success or error message, and keep the local draft available when the operation fails.
+- Refreshing data after a successful save must preserve the active score input and caret position so that an unrelated score entry is not interrupted.
+- Require confirmation before reopening a finished match.
+- Loading, saving, validation, authorization, and backend errors must be visible to the user.
+- The UI must support keyboard access, labels, focus states, and sufficient contrast for the score inputs, filters, and finished-state action.
+
+## Data model and persistence
+
+- Load all `Game` records for the tournament using the existing `GameService.byTournament(tournamentId)` query.
+- Resolve each game's `scheduleInfo` to its `DivisionDraw`, `Step`, `Group`, and `DrawGame` data.
+- Reuse the existing `Game`, `DrawGame`, `Division`, `Day`, `Timeslot`, `Field`, `DivisionDraw`, and `Step` models.
+- Persist score changes through the backend transaction; the frontend must not directly persist draw-derived data.
+- No new persisted fields are currently required.
+
+## Errors, validation, and permissions
+
+- Enforce access for tournament managers and `ResultManager` attendees.
+- Validate score inputs as integers from 0 through 99 in the frontend and again at the backend boundary.
+- Reject or clearly report updates for games that are not allocated to a draw game, are canceled, or cannot be resolved in the draw hierarchy.
+- Display backend failures without leaving the UI in a state that falsely indicates the score was saved.
+
+## Compatibility and migration
+
+- Existing persisted `Game.score` values remain compatible; missing scores are displayed as 0-0 according to the business rule.
+- Existing `DrawGame` and `Step` statuses remain authoritative; no migration is currently specified.
+- The existing documentation for `DivisionDraw`, `Step`, `DrawGame`, and `Game` must remain accurate after implementation.
+
+## Technical specifications
+
+- Implement a dedicated score-management page with focused match-table and combined-statistics child components under `frontend`.
+- Use standalone Angular components, `ChangeDetectionStrategy.OnPush`, typed models, and signals/computed state where appropriate, following `frontend/AGENTS.md`.
+- Keep filtering and statistics calculations in frontend components or focused helpers; avoid repeated tournament-game queries.
+- Expose `setGameScore` as a Firebase callable function receiving `{ gameId, homeScore, awayScore, finished }`.
+- The callable function must require an authenticated user and authorize `TournamentManager` or `ResultManager` for the tournament owning the game.
+- Add or reuse a typed frontend service for invoking the callable score-update operation.
+- Keep backend HTTP/callable handlers small and place draw-specific mutation logic in focused modules, following `functions/AGENTS.md`.
+- `setGameScore` must preserve the atomic transaction that updates the `Game`, `DrawGame`, `DivisionDraw`, points, rankings, and dependent games.
+- Add JSDoc for new reusable contracts, interfaces, services, and public functions.
+- Update relevant documentation in `/doc` if the implemented route, contract, persistence semantics, or workflow differs from this specification.
+
+## Acceptance criteria
+
+- An authorized user can open the score-management page for a tournament with `DRAW_DESIGNER` enabled.
+- An unauthorized user cannot access or mutate scores through the page or backend operation.
+- The page loads all tournament games in one tournament-level query and shares the loaded data with all three tables.
+- The match table displays the required columns and supports all specified filters.
+- Day, Division, and Field columns are hidden when their corresponding filters are active.
+- Unfinished matches expose valid 0-to-99 score inputs; finished matches display read-only scores.
+- Toggling the finished icon updates the score/draw state through the backend and refreshes the affected rows and statistics.
+- Backend-derived points, rankings, dependent teams, group completion, and step completion remain consistent after finishing or reopening a match.
+- The combined statistics table displays the division, day, and step columns, percentages, empty-day messages, and no-active-draw message.
+- Loading, validation, authorization, and backend errors are presented without false success state.
+
+### List of new tests
+
+- Page access for tournament managers, result managers, and unauthorized attendees.
+- One tournament-level game load shared by the three table components.
+- Match-table filtering and conditional column visibility.
+- Score input bounds, default score display, and read-only behavior for finished matches.
+- Local score drafts, explicit unfinished saves, finished transitions, and failed-save draft retention.
+- Step and day percentage calculations, including divisions without active draws and days without games.
+- Backend score update authorization, validation, atomic persistence, status transitions, point recalculation, and dependent-team propagation.
+
+## Open decisions
+No blocking decisions remain. The specification is ready for implementation.

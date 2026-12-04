@@ -4,6 +4,7 @@ import { DrawAbstractService, GroupAllocParams } from './draw-abstract.service';
 
 @Injectable({ providedIn: 'root' })
 export class DrawCupService extends DrawAbstractService {
+  constructor(){ super()}
 
   /**
    * Allocates games for a group Type CUP*
@@ -183,7 +184,7 @@ export class DrawCupService extends DrawAbstractService {
   }
   public getGameIndex(what: string): number {
     const idx = what.lastIndexOf('#');
-    console.log(what, idx, what.length)
+    // console.log(what, idx, what.length)
     if (idx < 0 || what.length < (idx+2)) {
       return -1;
     }

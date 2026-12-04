@@ -1,0 +1,21 @@
+:host {
+  display: block;
+  padding: 1rem;
+}
+
+.loading-state {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  justify-content: center;
+  min-height: 12rem;
+}
+
+.score-section {
+  margin-bottom: 2rem;
+}
+
+.score-section h2 {
+  margin: 0 0 0.75rem;
+}

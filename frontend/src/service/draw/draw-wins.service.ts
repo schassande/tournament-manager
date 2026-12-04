@@ -4,6 +4,7 @@ import { DrawAbstractService, GroupAllocParams } from "./draw-abstract.service";
 
 @Injectable({ providedIn: 'root' })
 export class DrawWinsService extends DrawAbstractService {
+  constructor(){ super()}
 
   /**
    * Allocates games for a group Type WINS*
@@ -16,10 +17,10 @@ export class DrawWinsService extends DrawAbstractService {
     const { draw, step, group, groupDesc, whatPrefix} =  groupAllocParams;
     for (let gameIdx = 0; gameIdx < groupDesc.nbGames; gameIdx++) {
       group.games.push({
-        homeTeam: this.getTeamReference(gameIdx % 2 === 0 ? 1 : 2, step, draw),
-        awayTeam: this.getTeamReference(gameIdx % 2 === 0 ? 2 : 1 , step, draw),
+        homeTeam: group.teams[gameIdx % 2 === 0 ? 0 : 1],
+        awayTeam: group.teams[gameIdx % 2 === 0 ? 1 : 0],
         id: crypto.randomUUID(),
-        resultRequired: false,
+        resultRequired: true,
         round: gameIdx + 1,
         status: 'DRAWN',
         what: whatPrefix + '-W' + (gameIdx + 1),

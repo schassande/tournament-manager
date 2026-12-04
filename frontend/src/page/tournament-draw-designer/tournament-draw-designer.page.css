@@ -226,6 +226,9 @@ h3 {
   color: var(--text-color-secondary);
   white-space: pre-line;
 }
+.point-calculation-warning {
+  color: var(--red-600, #dc2626);
+}
 .steps-heading {
   display: flex;
   align-items: center;

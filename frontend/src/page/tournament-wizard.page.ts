@@ -51,9 +51,12 @@ export class TournamentWizardComponent {
   readonly countries: Country[] = this.regionService.countries;
   readonly divisions = [
     ['MO', 'M30', 'M35', 'M40', 'M45', 'M50', 'M55'],
-    ['WO', 'W27', 'W35', 'W40'],
-    ['XO', 'X30'],
-    ['Open'],
+    ['WO', 'W27', 'W35', 'W40', 'W45', 'W50', 'W55'],
+    ['XO', 'X30', 'X35', 'X40', 'X45', 'X50', 'X55'],
+    ['B20', 'B18', 'B16', 'B15'],
+    ['G20', 'G18', 'G16', 'G15'],
+    ['X20', 'X18', 'X16', 'X15'],
+    ['Open']
   ];
   readonly features: TournamentFeatureOption[] = TOURNAMENT_FEATURES;
   readonly timeZones = ['UTC', 'Europe/Paris', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'Australia/Sydney'];
@@ -162,11 +165,23 @@ export class TournamentWizardComponent {
     const end = this.dateService.addDay(start, data.nbDay - 1);
     const divisions = data.divisions.map((shortName, index) => this.buildDivision(shortName, index));
     const tournament: Tournament = {
-      id: '', lastChange: Date.now(), name: data.name.trim(), description: '', startDate: start, endDate: end,
-      nbDay: data.nbDay, venue: '', city: '', countryId: data.countryId, regionId: this.regionService.regionByCountryId(data.countryId)?.id ?? '', timeZone: data.timeZone,
+      id: '', 
+      lastChange: Date.now(), 
+      name: data.name.trim(), 
+      description: '', 
+      startDate: start, endDate: end,
+      nbDay: data.nbDay, 
+      venue: '', 
+      city: '', 
+      countryId: data.countryId, 
+      regionId: this.regionService.regionByCountryId(data.countryId)?.id ?? '', 
+      timeZone: data.timeZone,
       fields: Array.from({ length: data.numberOfFields }, (_, index) => ({ id: `${index + 1}`, name: `${index + 1}`, video: false, quality: 1 as const, orderView: index + 1 })),
-      days: Array.from({ length: data.nbDay }, (_, index) => this.buildDay(start, index)), divisions,
-      managerAttendeeIds: [], managerEmails: [user.email], enablesModules: data.modules,
+      days: Array.from({ length: data.nbDay }, (_, index) => this.buildDay(start, index)), 
+      divisions,
+      managerAttendeeIds: [], 
+      managerEmails: [user.email], 
+      enablesModules: data.modules,
     };
     return tournament;
   }
@@ -189,12 +204,37 @@ export class TournamentWizardComponent {
   private buildDivision(shortName: string, index: number): Division {
     const source = BasicDivisions.find(division => division.shortName === shortName);
     const name = source?.name ?? shortName;
-    return { id: `division-${index + 1}`, name, shortName, backgroundColor: source?.backgroundColor ?? '#dddddd', fontColor: source?.fontColor ?? '#000000', teams: Array.from({ length: 4 }, (_, teamIndex) => ({ id: `${index + 1}-${teamIndex + 1}`, divisionName: name, name: `Team ${shortName} ${teamIndex + 1}`, shortName: `${shortName}${teamIndex + 1}` })) };
+    return { 
+      id: shortName, 
+      name, 
+      shortName, 
+      backgroundColor: source?.backgroundColor ?? '#dddddd', 
+      fontColor: source?.fontColor ?? '#000000', 
+      teams: Array.from({ length: 4 }, (_, teamIndex) => ({ 
+        id:crypto.randomUUID(), 
+        divisionName: name, 
+        name: `Team ${shortName}${teamIndex + 1}`, 
+        shortName: `${shortName}${teamIndex + 1}` 
+      })) };
   }
 
   private buildManagerAttendee(tournament: Tournament, user: Person): Attendee {
     const isCoach = this.wizard().isRefereeCoach === true;
-    return { id: '', lastChange: Date.now(), tournamentId: tournament.id, roles: isCoach ? ['TournamentManager', 'Coach'] : ['TournamentManager'], isPlayer: false, isReferee: false, isRefereeCoach: isCoach, isTournamentManager: true, person: { personId: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName, shortName: user.shortName, regionId: user.regionId, countryId: user.countryId } };
+    return { id: '', 
+      lastChange: Date.now(), 
+      tournamentId: tournament.id, 
+      roles: isCoach ? ['TournamentManager', 'Coach'] : ['TournamentManager'], 
+      isPlayer: false, isReferee: false, isRefereeCoach: isCoach, isTournamentManager: true, 
+      person: { 
+        personId: user.id, 
+        email: user.email, 
+        firstName: user.firstName, 
+        lastName: user.lastName, 
+        shortName: user.shortName, 
+        regionId: user.regionId, 
+        countryId: user.countryId 
+      } 
+    };
   }
 
   private modulesForMode(modules: ModulesNames[], mode: MatchDefinitionMode): ModulesNames[] {

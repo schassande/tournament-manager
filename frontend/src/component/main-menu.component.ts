@@ -345,9 +345,16 @@ export class MainMenuComponent {
           this.entry('Game planning', 'pi pi-calendar-clock', `/tournament/${tournament.id}/draw-planning`),
         );
       }
-      gameEntries.push(this.entry('Games', 'pi pi-calendar', `/tournament/${tournament.id}/game`));
+      if (!this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
+        gameEntries.push(this.entry('Games', 'pi pi-calendar', `/tournament/${tournament.id}/game`));
+      }
+      if (this.hasAnyRole('TournamentManager', 'ResultManager') && this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
+        gameEntries.push(this.entry('Manage scores', 'pi pi-pencil', `/tournament/${tournament.id}/manage-score`));
+      }
     }
-    gameEntries.push(this.entry('View draw', 'pi pi-sitemap', `/draw/${tournament.id}`));
+    if (this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
+      gameEntries.push(this.entry('View draw', 'pi pi-sitemap', `/draw/${tournament.id}`));
+    }
     if (this.hasRole('TournamentManager') && this.moduleEnabled(tournament, 'FIT_IMPORT')) {
       gameEntries.push(this.entry('Import FIT', 'pi pi-download', `/tournament/${tournament.id}/fit-import`));
     }

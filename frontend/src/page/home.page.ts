@@ -14,7 +14,7 @@ import { TournamentService } from '../service/tournament.service';
   template: `
     <div class="home-logo-container">
       <img
-        src="icons/logo/touch_tournament_manager_logo_without_title.png"
+        src="icons/logo2/touch-tournament-icon-1024.png"
         alt="Touch Tournament Manager"
         class="home-logo"
       />
