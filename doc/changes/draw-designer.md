@@ -68,8 +68,9 @@ The action bar contains:
 - A draw selector containing draws for the selected division.
 - An action to create a draw for the selected division. The client generates a random five-character uppercase alphanumeric name and persists the new draw immediately. Name collisions are not checked or handled. If it is the first draw for the division, it becomes active automatically.
 - A short team count for the selected division.
-- The selectors, team count, and create action are displayed together in the first row, which has a distinct background color.
+- The selectors, team count, and create action share a centered toolbar with rounded corners and the same pale turquoise background as the section headings. The toolbar fits its controls and they wrap onto additional lines on narrow screens.
 - Each selector label is displayed inline with its Select; the team count follows the Division Select, and the create action follows the Draw Select.
+- Below the toolbar, the draw content has a 2 px orange top border matching the site header's underline.
 - The selected draw section displays the draw name and activation/deactivation, deletion, and save actions on its first row.
 - The selected draw managers and point calculations sections are displayed after the Steps section. Managers use an email add form and a list containing each manager's email, display name, and remove action. The active status text is not displayed because the activation state is represented by the action button.
 - Each step displays its group table as the value of a `Groups` form field and provides actions below the table to apply neutral or ranked group names from the shared `GroupNames` definitions.

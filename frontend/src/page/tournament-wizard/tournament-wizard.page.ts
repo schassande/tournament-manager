@@ -12,11 +12,11 @@ import { ProgressSpinnerModule } from 'primeng/progressspinner';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
 import { StepperModule } from 'primeng/stepper';
-import { DateService } from '../service/date.service';
-import { RegionService } from '../service/region.service';
-import { TournamentService } from '../service/tournament.service';
-import { UserService } from '../service/user.service';
-import { TOURNAMENT_FEATURES, TournamentFeatureOption } from '../config/tournament-features';
+import { DateService } from '../../service/date.service';
+import { RegionService } from '../../service/region.service';
+import { TournamentService } from '../../service/tournament.service';
+import { UserService } from '../../service/user.service';
+import { TOURNAMENT_FEATURES, TournamentFeatureOption } from '../../config/tournament-features';
 
 type MatchDefinitionMode = 'FIT_IMPORT' | 'DRAW_DESIGNER' | 'MANUAL_IMPORT';
 

@@ -9,15 +9,8 @@
   color: var(--p-text-muted-color);
 }
 
-.draw-toolbar {
-  align-items: center;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
-.draw-toolbar label {
-  font-weight: 600;
+.draw-view-page p-tabs {
+  width: 100%;
 }
 
 .steps-list {

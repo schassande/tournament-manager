@@ -146,7 +146,7 @@ The existing model provides the following target fields:
 - `Attendee.isTournamentManager` and `Attendee.isRefereeCoach` for the current user's rights.
 - `ModulesNames` values including `RANKING`, `UPGRADE`, `DRAW_DESIGNER`, `AUTOMATIC_ALLOCATION`, `FIT_IMPORT`, `SCORECARD`, `PRINTED_WATER_CARRIER`, and `ONLINE_WATER_CARRIER`.
 
-`TournamentWizardData` is an internal interface in `frontend/src/page/tournament-wizard.page.ts`. Creation uses `TournamentService.createWithManager()`, which writes the tournament and initial attendee in one Firestore transaction. For properties not collected by the wizard, reuse the existing defaults from `buildDefaultTournament` in `frontend/src/page/tournament-edit.page.ts`, except that the time zone shall be collected in Step 1.
+`TournamentWizardData` is an internal interface in `frontend/src/page/tournament-wizard/tournament-wizard.page.ts`. Creation uses `TournamentService.createWithManager()`, which writes the tournament and initial attendee in one Firestore transaction. For properties not collected by the wizard, reuse the existing defaults from `buildDefaultTournament` in `frontend/src/page/tournament-edit.page.ts`, except that the time zone shall be collected in Step 1.
 
 For non-FIT tournaments, generated days, fields, divisions, and timeslots shall follow the existing tournament-creation logic in `frontend/src/page/tournament-edit.page.ts`.
 

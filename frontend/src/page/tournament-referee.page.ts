@@ -254,12 +254,14 @@ import { UserService } from '../service/user.service';
       flex-direction: column;
       position: fixed;
       top: 60px;
-      right: 0;
       bottom: 0;
-      left: 0;
+      left: 50%;
       height: auto;
       box-sizing: border-box;
+      max-width: 1200px;
       overflow: hidden;
+      transform: translateX(-50%);
+      width: 100%;
     }
     .referee-table {
       flex: 1 1 auto;

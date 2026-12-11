@@ -1,14 +1,11 @@
 @if (overview(); as data) {
 <main class="home-layout">
   <section class="public-overview">
-    <header class="tournament-header">
-      <h1>{{ data.tournament.name }}</h1>
-      <p>{{ data.tournament.venue }}{{ data.tournament.city ? ', ' + data.tournament.city : '' }}</p>
-      <p>
-        {{ formatDate(data.tournament.startDate, data.tournament.timeZone) }} – {{ formatDate(data.tournament.endDate,
-        data.tournament.timeZone) }}
+    @if (data.tournament.venue || data.tournament.city) {
+      <p class="tournament-location">
+        {{ data.tournament.venue }}{{ data.tournament.venue && data.tournament.city ? ', ' : '' }}{{ data.tournament.city }}
       </p>
-    </header>
+    }
 
     <section class="cards" aria-label="Tournament indicators">
       <article>
@@ -34,22 +31,26 @@
     </section>
 
     <section class="content-section">
-      <h2>Daily schedule</h2>
+      <h2 class="app-section-title">Daily schedule</h2>
       <div class="day-list">
-        @for (day of data.tournament.days; track day.id) {
-        <div>
-          <strong>{{ formatDayDate(day.date, data.tournament.timeZone) }}</strong>
-          <span>
-            {{ formatTime(dayStart(day), data.tournament.timeZone) }} – {{ formatTime(dayEnd(day),
-            data.tournament.timeZone) }}
-          </span>
-        </div>
+        @for (row of scheduleDays(); track row.day.id) {
+          @let day = row.day;
+          <div>
+            <strong>{{ formatDayDate(day.date, data.tournament.timeZone) }}</strong>
+            <span>
+              {{ formatTime(dayStart(day), data.tournament.timeZone) }} – {{ formatTime(dayEnd(day),
+              data.tournament.timeZone) }}
+              @if (row.count !== undefined) {
+                ({{ row.count }} {{ row.count === 1 ? 'time slot' : 'time slots' }})
+              }
+            </span>
+          </div>
         }
       </div>
     </section>
 
     <section class="content-section">
-      <h2>Divisions and teams</h2>
+      <h2 class="app-section-title">Divisions and teams</h2>
         <div class="division-list">
           @for (division of sortedDivisions(); track division.id) {
             <div>
@@ -65,36 +66,39 @@
     </section>
 
     <section class="content-section">
-      <h2>Referees</h2>
-      <div class="pyramid" aria-label="Referee pyramid by gender and level">
-        @for (row of data.pyramid; track row.level) {
-        <div class="pyramid-row">
-          <div class="pyramid-side male-side">
-            <span class="count-label"> {{ countLabel(row.male.total, row.male.upgrade) }} </span>
-            <div
-              class="bar male"
-              [style.width]="barWidth(row.male.total)"
-              [attr.aria-label]="countLabel(row.male.total, row.male.upgrade)"
-              aria-hidden="true"></div>
-          </div>
-          <span class="level">{{ data.pyramid.length - row.level }}</span>
-          <div class="pyramid-side female-side">
-            <div
-              class="bar female"
-              [style.width]="barWidth(row.female.total)"
-              [attr.aria-label]="countLabel(row.female.total, row.female.upgrade)"
-              aria-hidden="true"></div>
-            <span class="count-label"> {{ countLabel(row.female.total, row.female.upgrade) }} </span>
-          </div>
+      <h2 class="app-section-title">Referees</h2>
+      @if (data.refereeCount > 0) {
+        <div class="pyramid" aria-label="Referee pyramid by gender and level">
+          @for (row of data.pyramid; track row.level) {
+            <div class="pyramid-row">
+              <div class="pyramid-side male-side">
+                <span class="count-label"> {{ countLabel(row.male.total, row.male.upgrade) }} </span>
+                <div
+                  class="bar male"
+                  [style.width]="barWidth(row.male.total)"
+                  [attr.aria-label]="countLabel(row.male.total, row.male.upgrade)"
+                  aria-hidden="true"></div>
+              </div>
+              <span class="level">{{ data.pyramid.length - row.level }}</span>
+              <div class="pyramid-side female-side">
+                <div
+                  class="bar female"
+                  [style.width]="barWidth(row.female.total)"
+                  [attr.aria-label]="countLabel(row.female.total, row.female.upgrade)"
+                  aria-hidden="true"></div>
+                <span class="count-label"> {{ countLabel(row.female.total, row.female.upgrade) }} </span>
+              </div>
+            </div>
+          }
         </div>
-        }
-      </div>
+      } @else {
+        <p>No referees are registered for this tournament.</p>
+      }
     </section>
   </section>
-
   @if (actions().length) {
   <aside class="actions">
-    <h2>Actions</h2>
+    <h2 class="app-panel-title">Actions</h2>
     <ul>
       @for (action of actions(); track action.path) {
       <li>
@@ -104,6 +108,7 @@
     </ul>
   </aside>
   }
+  <div style="height: 3rem;"></div>
 </main>
 } @else if (loading()) {
 <main class="home-state">Loading tournament overview…</main>

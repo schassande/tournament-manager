@@ -6,16 +6,13 @@
   } @else if (!activeDivisions().length) {
   <p-message severity="info">There is no active draw for any division.</p-message>
   } @else {
-  <div class="draw-toolbar">
-    <label for="draw-view-division">Division</label>
-    <p-select
-      inputId="draw-view-division"
-      [options]="activeDivisions()"
-      optionLabel="shortName"
-      optionValue="id"
-      [ngModel]="selectedDivisionId()"
-      (ngModelChange)="divisionChanged($event)" />
-  </div>
+  <p-tabs [value]="selectedDivisionId()" (valueChange)="divisionChanged($event)">
+    <p-tablist aria-label="Division">
+      @for (division of activeDivisions(); track division.id) {
+      <p-tab [value]="division.id">{{ division.shortName }}</p-tab>
+      }
+    </p-tablist>
+  </p-tabs>
 
   @if (selectedDraw(); as draw) { @if (!visibleSteps().length) {
   <p-message severity="info">There are no planified or completed steps to display.</p-message>

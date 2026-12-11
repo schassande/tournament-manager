@@ -9,8 +9,8 @@ import { InputTextModule } from 'primeng/inputtext';
 import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
 import { Country, Gender, Person } from '@tournament-manager/persistent-data-model';
-import { RegionService } from '../service/region.service';
-import { UserService } from '../service/user.service';
+import { RegionService } from '../../service/region.service';
+import { UserService } from '../../service/user.service';
 
 type RegistrationMode = 'google' | 'password';
 

@@ -1,6 +1,6 @@
 # Menu drawer
 
-Last updated: 2026-09-02
+Last updated: 2026-12-11
 
 ## Objective
 
@@ -27,7 +27,7 @@ The top toolbar must be simplified: it contains only the menu icon on the left a
 ## Functional requirements
 
 - The menu icon currently displayed at the top left opens a PrimeNG drawer.
-- The drawer contains no interactive nested submenu. Every visible destination entry is directly selectable.
+- The drawer presents destinations in one list. Enabled entries navigate directly to their destination.
 - The drawer is dynamically rebuilt when the connection state, selected tournament, enabled tournament modules, or effective user rights change.
 - Selecting a menu entry navigates to its existing route and closes the drawer.
 - Entries that are not available to the current user must not be displayed. Route guards remain the final security boundary.
@@ -145,6 +145,9 @@ This subsection is always expanded. Its entries are displayed with a small right
 | Allocations | `pi pi-calendar` | `/tournament/:tournamentId/allocation` | Core | `TournamentManager` or `RefereeCoach` |
 | Planning | `pi pi-calendar` | `/tournament/:tournamentId/referee-planning` | Core | All users |
 | Upgrades | Existing upgrade icon | `/tournament/:tournamentId/referee-upgrade` | `UPGRADE` | `TournamentManager` or `RefereeCoach` |
+| Ranking | `pi pi-sort-amount-down` | `/tournament/:tournamentId/basic-ranking` | `RANKING` | `RefereeCoach` |
+
+When the drawer opens, it checks whether the selected tournament has at least one registered referee, including player referees. Eligible Allocations, Planning, Upgrades and Ranking buttons are greyed out and disabled until a referee is confirmed. Signed-in users use a lookup limited to one matching attendee. Guests use the public tournament overview for Planning.
 
 These are visual subsections of the drawer, not collapsible or interactive submenus. The groups and all eligible entries are always expanded.
 

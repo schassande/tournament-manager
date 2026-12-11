@@ -77,7 +77,7 @@ Make the user registration page readable and clearly separate the two supported 
 
 ## Technical specifications
 
-- Update `frontend/src/page/user-create.page.ts` and its template/styles, preserving Angular reactive forms and the existing `UserService` and `RegionService` contracts where possible.
+- Update `frontend/src/page/user-create/user-create.page.ts` and its template/styles, preserving Angular reactive forms and the existing `UserService` and `RegionService` contracts where possible.
 - Reuse the existing Google authentication service path used by `UserLoginComponent`.
 - Keep the form model explicit for mode-specific fields and common profile fields.
 - Use the existing country list and region lookup rather than duplicating reference data.
@@ -122,7 +122,7 @@ The current `UserCreateComponent` uses a reactive form and now provides vertical
 
 | Area | Evidence | Expected impact |
 |---|---|---|
-| Frontend registration | `frontend/src/page/user-create.page.ts` | Split the UI into two readable creation modes and add the Google flow. |
+| Frontend registration | `frontend/src/page/user-create/user-create.page.ts` | Split the UI into two readable creation modes and add the Google flow. |
 | Authentication | `frontend/src/service/user.service.ts`, login Google flow | Reuse the existing Google provider path, prefill verified identity data, and preserve verification behavior. |
 | Person model | `doc/datamodel.md` | Reuse existing fields; no schema migration expected. |
 | Page documentation | `doc/pages.md` | Update the `/user/create` workflow description after the behavior is decided. |

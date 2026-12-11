@@ -1,6 +1,6 @@
 # Tournament home
 
-Last updated: 2026-09-07
+Last updated: 2026-12-11
 
 ## Objective
 
@@ -30,17 +30,19 @@ Provide an attractive, public tournament home page that gives every tournament p
 
 The page must display, read-only:
 
-- The tournament name, venue, city, country, start date, end date, and each tournament day's start and end times.
+- The tournament name in the site toolbar, the venue and city above the indicators when available, and each day's date and start and end times in Daily schedule.
 - Every division and the team names belonging to that division.
 - The number of fields, the number of fields with video
 - The number of full-time referees and the number of player referees.
-- A referee pyramid grouped by relative badge level and split by gender.
+- A referee pyramid grouped by relative badge level and split by gender when at least one referee is registered. With zero referees, the section displays “No referees are registered for this tournament.”
 - Whether player referees are allowed and, when they are allowed, the percentage of player referees among all referees.
 - The total number of matches, the number of matches with an allocation, and the number of matches still to allocate.
 
 ### Authenticated action area
 
 The action area must be rendered as a list of links. It must support the Tournament Manager and Referee Coach roles and must show only actions the current user is allowed to use. Only routes that currently exist may be rendered; missing or not-yet-implemented routes must not produce links.
+
+The Actions panel shows `Allocate referees on games`, `View referee planning` and `Manage referee upgrades` only when the tournament has at least one registered referee, including player referees. Each link also requires its usual role and module permissions. Referee management remains available to eligible users so they can register the first referee.
 
 Before the tournament, relevant actions include:
 
@@ -90,10 +92,13 @@ The following calculation rules are proposed from the current data model and mus
 
 ## User interface and workflow
 
-- Use a prominent tournament header followed by overview indicator cards/sections.
-- Present dates and daily times in a compact schedule block.
+- Begin the public overview with the location when available, followed by the indicator cards.
+- In the daily schedule, show the number of time slots with `playingSlot === true` across all parts of each day immediately after its time range, for example `09:00 – 17:00 (5 time slots)`.
 - Format daily dates as English weekday followed by `DD/MM/YYYY` (for example, `Wednesday, 21/01/1970`).
+- Use a fixed 180px label column in both lists so the daily times align with the team names. Center the weekday and date horizontally and vertically on the same light blue background for every day.
 - Present divisions and teams in a readable grouped list.
+- Center the division name and team count horizontally and vertically within the colored cell, which is at least `2rem` tall.
+- Vertically center the team list alongside its division and keep team names left-aligned.
 - Sort divisions by category and age: men's (`MO`, `M30`, `M35`, ...), women's (`WO`, `W27`, `W35`, ...), then mixed (`XO`, `X30`, ...); display each division name with its configured font and background colors.
 - Present fields and referee metrics as separate overview cards.
 - Present the referee pyramid as a horizontal mirrored bar chart: male bars extend left, female bars extend right, with totals and upgrade counts inside or adjacent to each bar.
@@ -105,7 +110,7 @@ The following calculation rules are proposed from the current data model and mus
 
 Existing sources include `Tournament`, `Field`, `Day`, `PartDay`, `Timeslot`, `Division`, `Team`, `Attendee`, `Game`, and `GameAttendeeAllocation` in `persistent-data-model/src/`.
 
-The home page currently loads only `Tournament` in `frontend/src/page/tournament-home.page.ts`. Public indicators must be loaded through a dedicated aggregate endpoint/service that returns only anonymized overview data. It must not expose emails, availability, upgrade votes, detailed statistics, or other personal data.
+The daily schedule uses the displayed tournament's live `days` from Firestore. While it loads, the page can show times from the public overview. If that response omits `playingSlot`, the count appears once the full schedule arrives. Referee and allocation indicators come from the anonymized overview endpoint.
 
 `FragmentRefereeAllocation` in `persistent-data-model/src/referee-allocation.ts` must gain the persisted counters `nbGamesAllocated` and `nbGamesToAllocate`, initialized to zero. No migration is currently specified; legacy documents must remain readable with a zero fallback unless a different migration policy is selected.
 

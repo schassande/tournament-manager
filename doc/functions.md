@@ -61,6 +61,8 @@ Sous-routes montees :
 
 La route `/tournamentHome` est accessible sans authentification. Elle lit côté serveur les collections privées nécessaires et renvoie uniquement un agrégat anonymisé : métadonnées publiques du tournoi, statistiques d'arbitres, pyramide par niveau et genre, nombre de matchs et compteurs persistés de l'allocation courante. Les emails, disponibilités, votes et statistiques individuelles ne sont jamais renvoyés.
 
+Chaque créneau de `tournament.days[].parts[].timeslots[]` inclut le booléen `playingSlot` utilisé pour compter les créneaux de jeu de la journée.
+
 ### Proxy FIT
 
 Le router `fitImportRouter` (`functions/src/fit-import.ts`) relaie les appels vers l'API publique FIT côté serveur. Le frontend appelle directement l'URL publique de la fonction `api` (`...cloudfunctions.net/api/fitImport/...`), ce qui évite le blocage CORS du site FIT sans proxy local. Le relais charge la saison, les divisions et les stages pour la route `download`, vérifie les erreurs HTTP et JSON, et renvoie les erreurs sous la forme `{ "error": "..." }`.

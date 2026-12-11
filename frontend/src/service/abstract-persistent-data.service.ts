@@ -93,7 +93,8 @@ export abstract class AbstractPersistentDataService<T extends PersistentObject>{
       map(this.snapshotToObs.bind(this))
     );
   }
-  private runInContext<R>(callback: () => R): R {
+  /** Runs a Firestore operation in the service's Angular injection context. */
+  protected runInContext<R>(callback: () => R): R {
     return runInInjectionContext(this.environmentInjector, callback);
   }
   private snapshotOneToObs(qs: QuerySnapshot<T>): T|null {

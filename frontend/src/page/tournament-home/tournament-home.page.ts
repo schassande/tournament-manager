@@ -1,8 +1,9 @@
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, effect, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Attendee } from '@tournament-manager/persistent-data-model';
 import { AttendeeService } from '../../service/attendee.service';
+import { TitleService } from '../../service/title.service';
 import { TournamentHomeResponse, TournamentHomeService } from '../../service/tournament-home.service';
 import { UserService } from '../../service/user.service';
 import { TournamentService } from '../../service/tournament.service';
@@ -19,6 +20,7 @@ interface HomeAction {
   styleUrl: './tournament-home.page.css',
 })
 export class TournamentHomeComponent implements OnInit {
+  private readonly titleService = inject(TitleService);
   private readonly tournamentService = inject(TournamentService);
   private readonly homeService = inject(TournamentHomeService);
   private readonly attendeeService = inject(AttendeeService);
@@ -29,6 +31,17 @@ export class TournamentHomeComponent implements OnInit {
   readonly loading = signal(true);
   readonly error = signal(false);
   readonly actions = signal<HomeAction[]>([]);
+  /** Uses the live schedule of the displayed tournament as soon as it is available. */
+  readonly scheduleDays = computed(() => {
+    const overview = this.overview()?.tournament;
+    const current = this.tournamentService.currentTournament();
+    const liveDays = current && current.id === overview?.id ? current.days : undefined;
+    return (liveDays ?? overview?.days ?? []).map(day => {
+      const slots = day.parts.flatMap(part => part.timeslots);
+      const hasPlayingFlags = liveDays !== undefined || slots.every(slot => typeof slot.playingSlot === 'boolean');
+      return { day, count: hasPlayingFlags ? slots.filter(slot => slot.playingSlot === true).length : undefined };
+    });
+  });
   readonly sortedDivisions = computed(() =>
     [...(this.overview()?.tournament.divisions ?? [])].sort((left, right) =>
       this.compareDivisions(left.shortName, right.shortName),
@@ -40,6 +53,16 @@ export class TournamentHomeComponent implements OnInit {
     const now = Math.floor(Date.now() / 1000);
     return now < tournament.startDate ? 'before' : now <= tournament.endDate ? 'during' : 'after';
   });
+
+  /** Displays the tournament name in the toolbar once the public overview arrives. */
+  constructor() {
+    effect(() => {
+      const name = this.overview()?.tournament.name;
+      if (name) {
+        this.titleService.title$.set(name);
+      }
+    });
+  }
 
   ngOnInit(): void {
     const tournamentId = this.route.snapshot.paramMap.get('tournamentId');
@@ -76,11 +99,6 @@ export class TournamentHomeComponent implements OnInit {
   /** Converts the application's Unix seconds timestamp to the milliseconds expected by DatePipe. */
   datePipeValue(epoch: number | undefined): number | undefined {
     return epoch === undefined ? undefined : epoch * 1000;
-  }
-
-  /** Formats a tournament Unix timestamp in the tournament's configured timezone. */
-  formatDate(epoch: number, timeZone: string): string {
-    return this.formatInTimeZone(epoch, timeZone, { year: 'numeric', month: 'short', day: 'numeric' });
   }
 
   /** Formats a tournament Unix timestamp as a local tournament time. */
@@ -164,8 +182,9 @@ export class TournamentHomeComponent implements OnInit {
     return (Number(match[2]) * 60 + Number(match[3])) * (match[1] === '+' ? 1 : -1);
   }
 
+  /** Builds the side-panel actions allowed by the user's roles, enabled modules and referee count. */
   private buildActions(attendees: Attendee[]): HomeAction[] {
-    const tournament = this.overview()!.tournament;
+    const { tournament, refereeCount } = this.overview()!;
     const roles = new Set(attendees.flatMap((attendee) => attendee.roles));
     const modules = new Set(tournament.enablesModules ?? []);
     const manager = roles.has('TournamentManager') || roles.has('GameAllocator');
@@ -183,12 +202,16 @@ export class TournamentHomeComponent implements OnInit {
       actions.push(
         { label: 'Manage referees', path: `/tournament/${tournament.id}/referee` },
         { label: 'Manage referee Coaches', path: `/tournament/${tournament.id}/coach` },
-        { label: 'Allocate referees on games', path: `/tournament/${tournament.id}/allocation` },
       );
     }
-    actions.push({ label: 'View referee planning', path: `/tournament/${tournament.id}/referee-planning` });
-    if (coach && modules.has('UPGRADE')) {
-      actions.push({ label: 'Manage referee upgrades', path: `/tournament/${tournament.id}/referee-upgrade` });
+    if (refereeCount > 0) {
+      if (manager || coach) {
+        actions.push({ label: 'Allocate referees on games', path: `/tournament/${tournament.id}/allocation` });
+      }
+      actions.push({ label: 'View referee planning', path: `/tournament/${tournament.id}/referee-planning` });
+      if (coach && modules.has('UPGRADE')) {
+        actions.push({ label: 'Manage referee upgrades', path: `/tournament/${tournament.id}/referee-upgrade` });
+      }
     }
     return actions;
   }

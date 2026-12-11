@@ -1,4 +1,3 @@
-import { FormsModule } from '@angular/forms';
 import { ChangeDetectionStrategy, Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import {
@@ -14,7 +13,7 @@ import {
 } from '@tournament-manager/persistent-data-model';
 import { AccordionModule } from 'primeng/accordion';
 import { MessageModule } from 'primeng/message';
-import { SelectModule } from 'primeng/select';
+import { TabsModule } from 'primeng/tabs';
 import { forkJoin, take } from 'rxjs';
 import { DrawCup4Rk2Component } from '../../component/draw/draw-cup4-rk2.components';
 import { DrawCup4Rk4Component } from '../../component/draw/draw-cup4-rk4.components';
@@ -44,9 +43,8 @@ interface PublicGameRow {
     DrawCupRk4Component,
     DrawPoolComponent,
     DrawWinsComponent,
-    FormsModule,
     MessageModule,
-    SelectModule,
+    TabsModule,
   ],
   templateUrl: './draw-view.page.html',
   styleUrl: './draw-view.page.css',
@@ -199,8 +197,8 @@ export class DrawViewPage implements OnInit {
   }
 
   /** Changes the division shown by the public draw view. */
-  divisionChanged(divisionId: string): void {
-    this.selectedDivisionId.set(divisionId);
+  divisionChanged(divisionId: string | number): void {
+    this.selectedDivisionId.set(String(divisionId));
   }
 
   /** Resolves a draw-game description for fallback team labels. */

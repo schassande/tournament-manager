@@ -106,7 +106,7 @@ The target page, module list, persisted field, incompatibility rule, immediate-s
 | Area | Evidence | Expected impact |
 |---|---|---|
 | Frontend page | `frontend/src/page/tournament-edit.page.ts` | Add a tab and module-selection UI to the existing tournament configuration page. |
-| Wizard behavior | `frontend/src/page/tournament-wizard.page.ts`, `frontend/src/page/tournament-wizard.page.html` | Reuse the eight module options, descriptions, and FIT/Draw Designer exclusivity behavior. |
+| Wizard behavior | `frontend/src/page/tournament-wizard/tournament-wizard.page.ts`, `frontend/src/page/tournament-wizard/tournament-wizard.page.html` | Reuse the eight module options, descriptions, and FIT/Draw Designer exclusivity behavior. |
 | Shared model | `persistent-data-model/src/tournament.ts` | Reuse `ModulesNames` and optional `Tournament.enablesModules`; no schema addition is required. |
 | Persistence | `frontend/src/page/tournament-edit.page.ts` and `TournamentService` save workflow | Persist the complete module list using the existing tournament save path. |
 | Documentation | `doc/changes/tournament-wizard.md`, `/doc` | Keep the wizard and tournament-configuration documentation aligned; review user-visible workflow documentation after implementation. |

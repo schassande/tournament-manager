@@ -23,14 +23,16 @@ export const routes: Routes = [
   },
   {
     path: 'user/create',
-    loadComponent: () => import('../page/user-create.page').then((m) => m.default),
+    loadComponent: () => import('../page/user-create/user-create.page').then((m) => m.default),
     data: { title: 'Create an account' },
     pathMatch: 'full',
   },
   {
     path: 'user/account-validation-required',
     loadComponent: () =>
-      import('../page/account-validation-required.page').then((m) => m.AccountValidationRequiredComponent),
+      import('../page/account-validation-required/account-validation-required.page').then(
+        (m) => m.AccountValidationRequiredComponent,
+      ),
     data: { title: 'Account validation required' },
     pathMatch: 'full',
   },
@@ -43,12 +45,13 @@ export const routes: Routes = [
   },
   {
     path: 'tournament',
-    loadComponent: () => import('../page/tournament-list.page').then((m) => m.TournamentListComponent),
+    loadComponent: () => import('../page/tournament-list/tournament-list.page').then((m) => m.TournamentListComponent),
     data: { title: 'List of tournaments' },
   },
   {
     path: 'tournament/create',
-    loadComponent: () => import('../page/tournament-wizard.page').then((m) => m.TournamentWizardComponent),
+    loadComponent: () =>
+      import('../page/tournament-wizard/tournament-wizard.page').then((m) => m.TournamentWizardComponent),
     data: { title: 'Create tournament' },
     canActivate: [AuthGuard],
   },
@@ -124,7 +127,7 @@ export const routes: Routes = [
       import('../page/tournament-draw-planning/tournament-draw-planning.page').then(
         (m) => m.TournamentDrawPlanningPage,
       ),
-    data: { title: 'Draw match planning' },
+    data: { title: 'Draw match planning', layout: 'wide' },
     canActivate: [AuthGuard],
   },
   {
@@ -149,13 +152,13 @@ export const routes: Routes = [
     path: 'tournament/:tournamentId/referee-planning',
     loadComponent: () =>
       import('../page/referee-planning/referee-planning.page').then((m) => m.RefereePlanningComponent),
-    data: { title: 'Referee planning' },
+    data: { title: 'Referee planning', layout: 'wide' },
   },
   {
     path: 'tournament/:tournamentId/allocation/:tournamentAllocationId/fragment/:fragmentAllocationId',
     loadComponent: () =>
       import('../page/tournament-referees-allocation.page').then((m) => m.TournamentRefereesAllocationComponent),
-    data: { title: 'Referees & Coaches Allocation' },
+    data: { title: 'Referees & Coaches Allocation', layout: 'wide' },
     canActivate: [AuthGuard],
   },
 

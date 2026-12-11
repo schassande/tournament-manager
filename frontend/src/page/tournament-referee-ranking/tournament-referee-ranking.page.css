@@ -5,7 +5,12 @@
 /* Referees and Panel share the viewport remaining below the 48px application toolbar. */
 :host:has(:is(.referees-panel, .panel-panel)[data-p-active='true']) {
   position: fixed;
-  inset: 48px 0 0;
+  inset: 48px auto 0 50%;
+  box-sizing: border-box;
+  max-width: 1200px;
+  padding-inline: 0.75rem;
+  transform: translateX(-50%);
+  width: 100%;
   overflow: hidden;
 }
 

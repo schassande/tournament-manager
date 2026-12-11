@@ -1,9 +1,9 @@
 import { from, map, Observable, tap } from 'rxjs';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { inject, Injectable } from '@angular/core';
-import { Attendee, AttendeeRole } from '@tournament-manager/persistent-data-model';
+import { Attendee, AttendeeRole, normalizeIdentityEmail } from '@tournament-manager/persistent-data-model';
 import { AbstractPersistentDataService } from './abstract-persistent-data.service';
-import { query, where } from '@angular/fire/firestore';
+import { collectionData, query, where } from '@angular/fire/firestore';
 
 export const nonRefereeRoles: AttendeeRole[] = [
   'Player',
@@ -99,6 +99,18 @@ export class AttendeeService extends AbstractPersistentDataService<Attendee> {
     return this.query(query(this.itemsCollection(), where('tournamentId', '==', tournamentId)));
   }
 
+  /** Watches manager roles across tournaments for the attendee's normalized email. */
+  watchManagedTournamentIds(email: string): Observable<ReadonlySet<string>> {
+    const memberships = this.runInContext(() => {
+      const byEmail = query(this.itemsCollection(), where('person.email', '==', normalizeIdentityEmail(email)));
+      return collectionData(byEmail) as Observable<Attendee[]>;
+    });
+    return memberships.pipe(map(attendees => {
+      const managers = attendees.filter(attendee => attendee.roles?.includes('TournamentManager'));
+      return new Set(managers.map(attendee => attendee.tournamentId));
+    }));
+  }
+
   /** Loads tournament managers using server-derived role flags. */
   findTournamentManager(tournamentId: string): Observable<Attendee[]> {
     return this.query(
@@ -111,9 +123,12 @@ export class AttendeeService extends AbstractPersistentDataService<Attendee> {
   }
   /** Loads tournament referees using server-derived role flags. */
   findTournamentReferees(tournamentId: string): Observable<Attendee[]> {
-    return this.query(
-      query(this.itemsCollection(), where('tournamentId', '==', tournamentId), where('isReferee', '==', true)),
-    );
+    return this.query(this.tournamentRefereesQuery(tournamentId));
+  }
+
+  /** Checks for a registered referee, including player referees, with a single matching document. */
+  hasTournamentReferee(tournamentId: string): Observable<boolean> {
+    return this.queryOne(this.tournamentRefereesQuery(tournamentId)).pipe(map(referee => referee !== null));
   }
   /** Loads tournament coaches using server-derived role flags. */
   findTournamentRefereeCoaches(tournamentId: string): Observable<Attendee[]> {
@@ -128,5 +143,10 @@ export class AttendeeService extends AbstractPersistentDataService<Attendee> {
   /** Reports whether an attendee has no roles outside coach participation. */
   isOnlyRefereeCoach(attendee: Attendee): boolean {
     return attendee.roles.filter((role) => nonRefereeCoachRoles.indexOf(role) >= 0).length === 0;
+  }
+
+  /** Selects all attendees registered as referees for the given tournament. */
+  private tournamentRefereesQuery(tournamentId: string) {
+    return query(this.itemsCollection(), where('tournamentId', '==', tournamentId), where('isReferee', '==', true));
   }
 }

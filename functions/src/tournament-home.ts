@@ -71,7 +71,12 @@ export async function getTournamentHome(tournamentId: string, firestore: admin.f
           id: part.id,
           dayId: part.dayId,
           name: part.name,
-          timeslots: part.timeslots.map(timeslot => ({ id: timeslot.id, start: timeslot.start, end: timeslot.end })),
+          timeslots: part.timeslots.map(timeslot => ({
+            id: timeslot.id,
+            start: timeslot.start,
+            end: timeslot.end,
+            playingSlot: timeslot.playingSlot === true,
+          })),
         })),
       })) as Tournament['days'],
       fields: (tournament.fields ?? []).map(field => ({ id: field.id, name: field.name, quality: field.quality, video: field.video, orderView: field.orderView })),

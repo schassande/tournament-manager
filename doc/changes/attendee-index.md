@@ -78,7 +78,7 @@ Only the corresponding user or a platform administrator may update a Person's pr
 
 Authorization must use trusted authenticated identity and a protected ownership binding, never a caller-supplied Person ID, email, or owner field alone. Apply this policy to client access and server endpoints. Account deletion must preserve attendees and their tournament/email index entries as decided above. Account-specific cleanup and partial-failure retries must not alter tournament membership or permit identity takeover.
 
-Verified ownership caveat: `Person.userAuthId` exists, but `frontend/src/page/user-create.page.ts` initializes it with an email, while `frontend/src/service/user.service.ts` also assigns Firebase Authentication UIDs. Audit and normalize existing bindings before relying on this field for self-deletion; prevent unauthorized ownership changes.
+Verified ownership caveat: `Person.userAuthId` exists, but `frontend/src/page/user-create/user-create.page.ts` initializes it with an email, while `frontend/src/service/user.service.ts` also assigns Firebase Authentication UIDs. Audit and normalize existing bindings before relying on this field for self-deletion; prevent unauthorized ownership changes.
 
 ### User decision: unique tournament/email membership (2026-09-14)
 

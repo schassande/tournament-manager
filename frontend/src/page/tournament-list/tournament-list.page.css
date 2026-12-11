@@ -1,0 +1,28 @@
+.tournament-list-caption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+.filter-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.new-tournament-button {
+  margin-left: auto;
+}
+.action {
+  border: 0;
+  background: transparent;
+  font-size: 1.2rem;
+  margin-right: 10px;
+  cursor: pointer;
+}
+.action-edit {
+  color: blue;
+}
+.action-remove {
+  color: red;
+}

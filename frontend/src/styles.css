@@ -1,5 +1,71 @@
 /* You can add global styles to this file, and also import other style files */
-@import "primeicons/primeicons.css";
+@import 'primeicons/primeicons.css';
+
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('/fonts/BarlowCondensed-Bold.ttf') format('truetype');
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+}
+
+body {
+  margin: 0;
+}
+
+p-toolbar.top-toolbar {
+  background: var(--heading-navy);
+  color: white;
+  border: 0;
+  border-bottom: 2px solid var(--heading-orange);
+}
+
+.page-title,
+.app-section-title,
+.app-panel-title {
+  font-family: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  font-weight: 700;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.page-title {
+  font-size: clamp(1.375rem, 4vw, 2.25rem);
+  margin: 0;
+}
+
+.app-section-title,
+.app-section-bar {
+  background-color: var(--heading-turquoise-pale);
+}
+
+.app-section-title {
+  color: var(--heading-navy);
+  font-size: 1.375rem;
+  padding: 0.25rem 0.625rem;
+}
+
+.app-panel-title {
+  color: var(--heading-navy);
+  font-size: 1.125rem;
+}
+
+.app-panel-title::after {
+  background-color: var(--heading-orange);
+  content: '';
+  display: block;
+  height: 2px;
+  margin-top: 0.25rem;
+  width: 2.5rem;
+}
+
+/* Shared width for the toolbar controls and routed page on standard routes. */
+.standard-layout {
+  box-sizing: border-box;
+  max-width: 1200px;
+  margin-inline: auto;
+  width: 100%;
+}
 
 .application-page {
   padding: 5px;
@@ -7,6 +73,9 @@
 }
 
 :root {
+  --heading-navy: #0c2d48;
+  --heading-orange: #f17d1a;
+  --heading-turquoise-pale: #ddf5f2;
   --p-info-color: var(--p-button-info-background); /* ou un hex de votre choix */
 }
 
@@ -26,4 +95,3 @@
 .referee-coach-color-picker-overlay {
   z-index: 20000 !important;
 }
-

@@ -28,7 +28,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
       </p>
     </div>
     <section class="public-tournaments" aria-labelledby="public-tournaments-title">
-      <h2 id="public-tournaments-title">Recent and next Public tournaments</h2>
+      <h2 id="public-tournaments-title" class="app-section-title">Recent and next Public tournaments</h2>
       @if (publicTournaments | async; as tournaments) {
         @if (tournaments.length > 0) {
           <div class="tournament-list">

@@ -1,21 +1,23 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { AvatarModule } from 'primeng/avatar';
 import { DrawerModule } from 'primeng/drawer';
 import { ToolbarModule } from 'primeng/toolbar';
-import { take } from 'rxjs';
+import { map, take } from 'rxjs';
 import { Attendee, AttendeeRole, ModulesNames, Tournament } from '@tournament-manager/persistent-data-model';
 import { AttendeeService } from '../service/attendee.service';
 import { TitleService } from '../service/title.service';
+import { TournamentHomeService } from '../service/tournament-home.service';
 import { TournamentService } from '../service/tournament.service';
 import { UserService } from '../service/user.service';
 import { PDrawTypeService } from '../service/draw/pdrawtype.service';
 
-/** Describes one directly selectable drawer destination. */
+/** Describes a visible drawer destination and whether it can be selected. */
 interface DrawerMenuEntry {
   label: string;
   icon: string;
   route: string;
+  disabled: boolean;
 }
 
 /** Describes an always-expanded visual group of drawer destinations. */
@@ -29,15 +31,17 @@ interface DrawerMenuGroup {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [AvatarModule, DrawerModule, RouterLink, ToolbarModule],
   template: `
-    <p-toolbar class="top-toolbar">
-      <div class="p-toolbar-group-left">
-        <button type="button" class="menu-toggle" aria-label="Open navigation menu" (click)="drawerVisible.set(true)">
-          <i class="pi pi-bars" aria-hidden="true"></i>
-        </button>
-      </div>
+    <p-toolbar class="top-toolbar" [class.standard-toolbar]="!wide()">
+      <div class="toolbar-content" [class.standard-layout]="!wide()">
+        <div class="p-toolbar-group-left">
+          <button type="button" class="menu-toggle" aria-label="Open navigation menu" (click)="drawerVisible.set(true)">
+            <i class="pi pi-bars" aria-hidden="true"></i>
+          </button>
+        </div>
 
-      <div class="p-toolbar-group-center">
-        <h2 class="page-title">{{ titleService.title$() }}</h2>
+        <div class="p-toolbar-group-center">
+          <h1 class="page-title" [title]="titleService.title$()">{{ titleService.title$() }}</h1>
+        </div>
       </div>
     </p-toolbar>
 
@@ -88,7 +92,8 @@ interface DrawerMenuGroup {
                 <button
                   type="button"
                   class="drawer-entry drawer-entry-nested"
-                  [routerLink]="entry.route"
+                  [disabled]="entry.disabled"
+                  [routerLink]="entry.disabled ? null : entry.route"
                   (click)="closeDrawer()">
                   <i [class]="entry.icon" aria-hidden="true"></i>
                   <span>{{ entry.label }}</span>
@@ -151,21 +156,34 @@ interface DrawerMenuGroup {
   styles: [
     `
       .top-toolbar {
+        display: block;
         box-sizing: border-box;
         height: 48px;
         min-height: 48px;
         padding-block: 0;
+        padding-inline: 0;
         position: fixed;
         top: 0;
         width: 100%;
         z-index: 1000;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
+        &.standard-toolbar {
+          left: 50%;
+          max-width: 1200px;
+          transform: translateX(-50%);
+        }
+
+        .toolbar-content {
+          align-items: center;
+          display: flex;
+          height: 100%;
+          position: relative;
+          width: 100%;
+        }
 
         .p-toolbar-group-left {
           align-items: center;
           display: flex;
+          margin-left: 5px;
         }
 
         .p-toolbar-group-center {
@@ -179,9 +197,6 @@ interface DrawerMenuGroup {
 
           .page-title {
             overflow: hidden;
-            margin: 0;
-            font-size: 1.2rem;
-            font-weight: 600;
             text-overflow: ellipsis;
             white-space: nowrap;
           }
@@ -230,7 +245,13 @@ interface DrawerMenuGroup {
         width: 100%;
       }
 
-      .drawer-entry:hover,
+      .drawer-entry:disabled {
+        color: var(--p-text-muted-color, #64748b);
+        cursor: default;
+        opacity: var(--p-disabled-opacity, 0.6);
+      }
+
+      .drawer-entry:enabled:hover,
       .drawer-entry:focus-visible {
         background: var(--p-content-hover-background, #f1f5f9);
         outline: none;
@@ -261,14 +282,18 @@ interface DrawerMenuGroup {
 })
 /** Displays the application toolbar and the context-aware navigation drawer. */
 export class MainMenuComponent {
+  /** Whether the active route may use the full viewport width. */
+  readonly wide = input(false);
   readonly router = inject(Router);
   readonly titleService = inject(TitleService);
   readonly userService = inject(UserService);
   private readonly tournamentService = inject(TournamentService);
+  private readonly homeService = inject(TournamentHomeService);
   private readonly attendeeService = inject(AttendeeService);
   private readonly drawTypeService = inject(PDrawTypeService);
   readonly drawerVisible = signal(false);
   readonly isPlatformAdmin = signal(false);
+  private readonly hasReferees = signal(false);
   private readonly currentAttendee = signal<Attendee | null>(null);
   readonly selectedTournament = computed(() => this.tournamentService.currentTournament());
   readonly userFirstName = computed(() => this.userService.currentUser$()?.firstName ?? 'Guest');
@@ -276,8 +301,8 @@ export class MainMenuComponent {
 
   readonly globalMenuEntries = computed<DrawerMenuEntry[]>(() => {
     return [
-      { label: 'Home', icon: 'pi pi-home', route: '/home' },
-      { label: 'Tournaments', icon: 'pi pi-list', route: '/tournament' },
+      this.entry('Home', 'pi pi-home', '/home'),
+      this.entry('Tournaments', 'pi pi-list', '/tournament'),
     ];
   });
 
@@ -295,17 +320,32 @@ export class MainMenuComponent {
   });
 
   constructor() {
-    effect(() => {
+    effect((onCleanup) => {
+      this.hasReferees.set(false);
+      const tournament = this.selectedTournament();
+      if (!this.drawerVisible() || !tournament) return;
+
+      const presence = this.userService.isConnected()
+        ? this.attendeeService.hasTournamentReferee(tournament.id)
+        : this.homeService.byTournament(tournament.id).pipe(map(overview => overview.refereeCount > 0));
+      const subscription = presence.subscribe({
+        next: hasReferees => this.hasReferees.set(hasReferees),
+        error: () => this.hasReferees.set(false),
+      });
+      onCleanup(() => subscription.unsubscribe());
+    });
+    effect((onCleanup) => {
       const tournament = this.selectedTournament();
       const user = this.userService.currentUser$();
       this.currentAttendee.set(null);
       if (tournament && user) {
-        this.attendeeService
+        const subscription = this.attendeeService
           .findByEmail(tournament.id, user.email)
           .pipe(take(1))
           .subscribe((attendees) => {
             this.currentAttendee.set(attendees[0] ?? null);
           });
+        onCleanup(() => subscription.unsubscribe());
       }
     });
     effect(() => {
@@ -364,16 +404,18 @@ export class MainMenuComponent {
     if (this.hasAnyRole('TournamentManager', 'RefereeCoachLeader')) {
       refereeEntries.push(this.entry('Coaches', 'pi pi-users', `/tournament/${tournament.id}/coach`));
     }
-    if (this.hasRefereeCoachRight() || this.hasRole('TournamentManager')) {
-      refereeEntries.push(this.entry('Allocations', 'pi pi-calendar', `/tournament/${tournament.id}/allocation`));
+    const disabled = !this.hasReferees();
+    const base = `/tournament/${tournament.id}`;
+    if (this.hasRefereeCoachRightOrManager()) {
+      refereeEntries.push(this.entry('Allocations', 'pi pi-calendar', `${base}/allocation`, disabled));
     }
-    refereeEntries.push(this.entry('Planning', 'pi pi-calendar', `/tournament/${tournament.id}/referee-planning`));
+    refereeEntries.push(this.entry('Planning', 'pi pi-calendar', `${base}/referee-planning`, disabled));
     if (this.moduleEnabled(tournament, 'UPGRADE') && this.hasRefereeCoachRightOrManager()) {
-      refereeEntries.push(this.entry('Upgrades', 'pi pi-arrow-up', `/tournament/${tournament.id}/referee-upgrade`));
+      refereeEntries.push(this.entry('Upgrades', 'pi pi-arrow-up', `${base}/referee-upgrade`, disabled));
     }
     if (this.moduleEnabled(tournament, 'RANKING') && this.hasRefereeCoachRight()) {
       refereeEntries.push(
-        this.entry('Ranking', 'pi pi-sort-amount-down', `/tournament/${tournament.id}/basic-ranking`),
+        this.entry('Ranking', 'pi pi-sort-amount-down', `${base}/basic-ranking`, disabled),
       );
     }
     return [
@@ -382,8 +424,9 @@ export class MainMenuComponent {
     ].filter((group) => group.entries.length > 0);
   }
 
-  private entry(label: string, icon: string, route: string): DrawerMenuEntry {
-    return { label, icon, route };
+  /** Creates a drawer entry with its route and current availability. */
+  private entry(label: string, icon: string, route: string, disabled = false): DrawerMenuEntry {
+    return { label, icon, route, disabled };
   }
 
   private hasAnyRole(...roles: AttendeeRole[]): boolean {

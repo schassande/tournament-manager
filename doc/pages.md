@@ -7,11 +7,17 @@ Le routage Angular est defini dans `frontend/src/app/app.routes.ts`.
 Le layout commun contient :
 
 - une barre de menu fixe en haut
-- un titre de page
+- le titre principal de la page (`h1`) centré dans cette barre
 - un menu utilisateur
 - un menu contexte tournoi quand un tournoi courant est charge
 
-Le menu contexte tournoi regroupe les pages d'arbitrage dans le sous-menu `Referee` : `Referees`, `Coaches`, `Allocations` et `Upgrades` (ce dernier est visible uniquement pour un referee coach).
+Le style « Tableau de compétition » est défini dans `frontend/src/styles.css`. Le bandeau affiche le titre de la route en capitales blanches sur fond marine, avec un filet orange. Sur la page d’accueil d’un tournoi, le bandeau affiche « Tournament home » pendant le chargement, puis le nom du tournoi dès que le résumé public est disponible. La police Barlow Condensed Bold est servie par l’application.
+
+Les pages Home, Tournament home et Draw Designer utilisent `app-section-title` pour leurs titres de section, en capitales marine sur fond turquoise pâle. La classe `app-section-bar` prolonge le fond derrière un bouton adjacent, comme « Add step ». Les titres de panneau, comme « Actions » et « Step 1 », utilisent `app-panel-title` et un court soulignement orange. Sur Tournament home, le lieu et la ville figurent au-dessus des indicateurs lorsqu’ils sont renseignés. Les dates et horaires des journées figurent dans « Daily schedule ».
+
+Le contenu des pages normales et leur bandeau superieur (fond, icone du menu et titre) sont centres dans une zone responsive de 1200 px maximum. Les pages `/tournament/:tournamentId/draw-planning`, `/tournament/:tournamentId/referee-planning` et `/tournament/:tournamentId/allocation/:tournamentAllocationId/fragment/:fragmentAllocationId` sont larges : leur contenu et leur bandeau peuvent utiliser toute la largeur disponible. Les autres routes, y compris `/tournament/:tournamentId/game` et `/tournament/:tournamentId/allocation`, sont normales. Les tables conservent leur defilement interne.
+
+Dans le menu du site, la rubrique `Referee` présente les entrées autorisées par les rôles et les modules du tournoi. À l’ouverture du menu, `Allocations`, `Planning`, `Upgrades` et `Ranking` sont grisées et inactives tant que le tournoi ne compte aucun arbitre inscrit. Un joueur-arbitre compte comme un arbitre. Les entrées de gestion `Referees` et `Coaches` restent accessibles aux utilisateurs habilités.
 
 Certaines pages sont protegees par `AuthGuard` :
 
@@ -77,7 +83,7 @@ Comportements notables :
 
 ## `/user/create`
 
-Component: `UserCreateComponent`. Registration offers separate Google and email/password modes using vertically stacked radio buttons. The single action button is labelled `Register with google` or `Register`. Email/password registration displays first name, last name, email, and password, then creates the Authentication identity and sends a verification email; no Person or connected application user is created before verification. After the email/password submission, the user is redirected to `/user/account-validation-required`, which explains the required email validation and provides a button to `/user/login`. Google mode hides the first name, last name, and email fields; its button retrieves those values from the Google account without allowing edits, then creates the Person using the country, gender, and short name entered in the form. The country is initially suggested from the browser language region when it matches a configured country, and remains editable. Both modes default gender to Male and do not request a photo. A pending profile draft is stored in sessionStorage by UID without passwords; verified login also resumes registration/linking.
+Component: `UserCreateComponent`, implemented in `frontend/src/page/user-create/user-create.page.ts`. Registration offers separate Google and email/password modes using vertically stacked radio buttons. The single action button is labelled `Register with google` or `Register`. Email/password registration displays first name, last name, email, and password, then creates the Authentication identity and sends a verification email; no Person or connected application user is created before verification. After the email/password submission, the user is redirected to `/user/account-validation-required`, which explains the required email validation and provides a button to `/user/login`. Google mode hides the first name, last name, and email fields; its button retrieves those values from the Google account without allowing edits, then creates the Person using the country, gender, and short name entered in the form. The country is initially suggested from the browser language region when it matches a configured country, and remains editable. Both modes default gender to Male and do not request a photo. A pending profile draft is stored in sessionStorage by UID without passwords; verified login also resumes registration/linking.
 
 The verified account calls `createPerson`, which validates ownership, enforces normalized email uniqueness, and links all matching attendees across tournaments. A partial failure does not delete the new Authentication account; retry reuses its Person and resumes linking. Google login and restored sessions use the same verified identity checks.
 
@@ -91,15 +97,18 @@ Composant : `TournamentListComponent`
 
 Fonction :
 
-- liste des tournois
-- filtres par nom, region, pays, duree et periode
+- le nom du tournoi figure en première colonne. La colonne « Dates » affiche une seule date pour un tournoi d’un jour et « début → fin » pour un tournoi de plusieurs jours.
+- la barre de filtrage regroupe la recherche par nom et les sélecteurs de région, de pays, de durée et de période. Les sélecteurs « Region » et « Country » permettent de choisir une région et un pays et de combiner les deux critères. Le bouton « Clear » réinitialise tous les filtres.
 - selection d'un tournoi courant
-- creation, edition et suppression d'un tournoi
+- création d’un tournoi via le bouton « New Tournament »
+- la colonne « Action » est masquée pour les visiteurs déconnectés. Une fois connecté, l’utilisateur voit les boutons de modification et de suppression uniquement sur les lignes des tournois où son participant porte le rôle `TournamentManager`. La cellule reste vide pour les autres tournois.
+- le bandeau de pagination n'est affiche que lorsque la liste filtree contient plus d'une page
 
 Comportements notables :
 
 - charge tous les tournois depuis Firestore
-- enrichit l'affichage avec les labels region/pays
+- le filtre « When » s’applique en mémoire dans le navigateur, selon le même fuseau local que la colonne « Dates ». « Past » regroupe les tournois terminés avant aujourd’hui, « Current » ceux dont les dates de début et de fin encadrent aujourd’hui (bornes incluses), et « Next » ceux qui commencent après aujourd’hui. « All » retire le critère de période et conserve les autres filtres.
+- affiche les noms de région et de pays centrés dans leurs colonnes
 - sauvegarde les filtres dans `localStorage`
 - clique sur une ligne : ouvre la home du tournoi
 - un tournoi nouvellement cree ou modifie devient automatiquement le tournoi courant apres une sauvegarde reussie
@@ -134,11 +143,8 @@ Fonction :
 
 - charge le tournoi depuis l'URL
 - le memorise comme tournoi courant dans `TournamentService`
-- affiche actuellement seulement le nom du tournoi
-
-Etat actuel :
-
-- page de synthese encore tres minimale
+- affiche la synthèse du tournoi et le programme quotidien
+- indique après les horaires de chaque jour le nombre de créneaux marqués `playingSlot === true`, par exemple `09:00 – 17:00 (5 time slots)`
 
 ## `/tournament/:tournamentId/edit`
 
@@ -188,6 +194,7 @@ Fonctionnalites principales :
 - suppression de tous les arbitres après confirmation
 - capture du collage clavier au niveau du tableau lorsqu'aucun editeur de cellule n'est ouvert (traitement metier a implementer)
 - le tableau utilise son propre defilement vertical ; sa ligne de titre reste visible pendant le defilement, sans ajouter un second defilement vertical a la page
+- le conteneur fixe du tableau reste centre dans la largeur maximale de 1200 px des pages normales
 
 Comportements notables :
 
