@@ -112,46 +112,69 @@ The frontend must provide an Angular service for each persisted model. The Fireb
 
 The page is available to attendees with the tournament `RefereeCoach` role. It contains five tabs: `Coach vote`, `Panel Vote`, `Upgraded`, `To See`, and `To talk`.
 
+Each tab has an icon before its title. Below a viewport width of 600 px, all five tabs display just their icons and retain their full accessible names. The mobile tab bar hides the navigation arrows. At 600 px and above the titles are visible alongside the icons.
+
+The two vote tabs share a `Name` search field. As the user types, the frontend filters the loaded referee cards. Every whitespace-separated term must occur somewhere in the first or last name, in any order, ignoring case and accents. For example, `noel elo` matches `Élodie Noël`. Clearing the search restores the cards that match the other active filters.
+
 ### Coach vote tab
 
-The table contains:
+The tab shows one card per eligible referee. On narrow screens the vote and comment fields stack. At intermediate widths, cards can sit side by side. With at least 60 rem available, each referee occupies a compact horizontal card with identity, vote and comment on one line. The comment field starts at one line and automatically adjusts its height to fit both saved text and edits. Each card contains:
 
-- Last name (read-only)
-- First name (read-only)
 - Badge/badge system, displayed for example as `4/5` (read-only)
 - Category (`RefereeCategory`, read-only)
 - Gender (read-only)
-- Vote, a PrimeNG select with all `UpgradeVote` values and default `Voting` (editable)
+- Last name (read-only)
+- First name (read-only)
+- Vote, a PrimeNG select with all `UpgradeVote` values and default `Voting` (editable). On wide cards the selector occupies an 11 rem column so each vote fits beside the dropdown arrow.
 - Comment, a multiline editable field intended especially to explain `Not yet` or `Possible`; entered line breaks are persisted as separate `comments` array elements
 
-Rows are sorted by current badge ascending, category in the order Junior, Open, Senior, Master, then last name and first name alphabetically. Filters are available for badge values `1` through `5` and categories Junior, Open, Senior, and Master.
+In the three-row layout, the badge, category and gender sit together at the left of the first row, with the referee's last name and first name aligned to the right. The vote and comment each occupy a full row below. A long name is ellipsized and its full text is available in the heading title. At every width, the card displays the values directly, with accessible names for the vote selector and comment field. Filter labels appear above the cards.
 
-Vote values are color-coded with pastel backgrounds in the `Coach vote` and `Panel Vote` tables: `Yes` uses pastel green with black text, `Not yet` pastel red with black text, `Possible` pastel blue with black text, `DNS` light gray with black text, and `Voting` keeps the default background.
+Cards are sorted by current badge ascending, category in the order Junior, Open, Senior, Master, then last name and first name alphabetically. Filters are available for badge values `1` through `5` and categories Junior, Open, Senior, and Master.
+
+The `Vote` filter combines with badge and category to show referees with the selected vote from the current coach. It defaults to `All`. Selecting `Voting` includes referees for whom the coach has yet to record a vote.
+
+The end of the filter row shows the percentage of visible referees for whom the current coach has recorded `Yes`, `Possible`, `Not yet` or `DNS`. Both vote tabs round to the nearest whole percent and show `0%` when the filters match no cards.
+
+Both sets of vote cards use the same colors. `Yes` uses pastel green, `Not yet` pastel red, `Possible` pastel blue and `DNS` light gray, all with black text. `Voting` keeps the default background.
 
 ### Panel Vote tab
 
-All panel members may edit the panel vote. The table contains:
+The `Vote` filter shows cards matching the panel decision and combines with the badge and category filters. It defaults to `All`. Selecting `Voting` includes referees awaiting a panel decision. Each vote tab keeps its own vote filter.
 
-- Last name, first name, badge/badge system, category, and gender (read-only)
-- Panel Vote, a PrimeNG select with all `UpgradeVote` values and default `Voting` (editable)
-- One read-only column per coach, showing that coach's vote; columns are sorted by coach short name
-- `Need to See`, an editable PrimeNG multi-select of coaches, using coach short names
-- `Need to talk`, an editable PrimeNG select of coaches, using coach short names; default `Nobody`; enabled when Panel Vote is `Not yet`
+The percentage at the end of the filters uses the panel decision for each visible referee. For example, two completed panel votes and one `Voting` produce `67% of votes completed`.
+
+All panel members may edit the panel vote. Each eligible referee has a card containing:
+
+- Badge/badge system, category, gender, last name and first name (read-only)
+- Panel Vote, a large PrimeNG select with all `UpgradeVote` values and default `Voting` (editable). It uses the full card width on narrow cards and an 11 rem column on wide screens.
+- Individual votes displayed in borderless groups, for example `Yes (1): Robert (4/4)`. Only the vote label carries its vote color. The count is the number of coaches in that group for the referee. Coaches appear in short-name order with their badge and badge system. Coaches with no saved vote appear in `Voting`. Empty groups are omitted.
+- `Need to See`, a multi-select of coach short names visible for `Voting`, `Possible` and `DNS`.
+- `Need to talk`, a select of coach short names visible for `Not yet`, with `Nobody` as its default. For `Yes`, the card shows only the panel vote selector.
 - `Comment`, the concatenation of non-empty coach comment lines prefixed by coach short name, with a bullet point before each line (read-only)
 
-Rows use the same sorting and filters as the `Coach vote` tab. The table must support horizontal scrolling while freezing the first two displayed columns: `Last name`, then `First name`.
+When the panel decision is `Not yet` and the referee has no nonblank coach comments, the bottom right of the card displays a red reminder such as `Anne, Robert should provide reasons`. It names the coaches who individually voted `Not yet`. If none can be named, the reminder reads `The panel should provide reasons`. A comment from any coach on that card clears the reminder.
+
+Panel cards use the same referee heading, sorting and badge/category filters as the `Coach vote` tab. The panel vote and its applicable follow-up selector stack below the heading on narrow cards and sit beside it on wide screens. The eye identifies `Need to See` and the speech bubble identifies `Need to talk`. Coach vote groups wrap below the controls, followed by any comments.
 
 ### Upgraded tab
 
-This read-only summary lists referees whose panel vote is `Yes`, with last name, first name, badge/badge system, and category. It uses the same sorting and badge/category filters as the vote tables.
+This read-only summary shows one card per referee whose panel vote is `Yes`. Each card spans the full width of the tab on all screen sizes and displays the current badge/badge system, category, last name, and first name in that order. It uses the same sorting and badge/category filters as the vote cards.
 
 ### To See tab
 
-This read-only summary lists each coach/referee pair from `needToSee`, with coach short name, referee last name, and referee first name. Rows are sorted by coach and then referee last name and first name, and the table is filterable by coach.
+Radio buttons switch between two read-only views of the panel’s `needToSee` assignments. The active filters sit on the same row as the mode selector and wrap when space is limited. Only current referees and coaches with an assignment appear. Each card spans the available width.
+
+- `By coach` opens by default. Each card is headed by the coach’s short name and lists the assigned referees as bullets, ordered by last name and first name. The coach selector filters the cards.
+- `By referee` shows one card per assigned referee, with a bulleted list of coaches ordered by short name. The badge, category and name filters work together as in `Coach vote`, including case- and accent-insensitive matching of every search term.
+
+Both views display referees in the order badge/badge system, category, last name, first name. Switching views applies only the visible filters.
 
 ### To talk tab
 
-This read-only summary lists each coach/referee pair from `needToTalk`, with coach short name, referee last name, referee first name, and aggregated comments. Each displayed comment line has a bullet point. Rows are sorted by coach and then referee last name and first name, and the table is filterable by coach.
+When a card has no nonblank coach comments, a red reminder names the assigned coach who must provide a comment. Select `Missing comments only` to show these cards. This checkbox is initially unchecked and combines with the coach filter.
+
+Each referee assigned to a coach through `needToTalk` has one full-width, read-only card. The bold title shows the current badge/badge system, category, last name and first name. The assigned coach’s short name appears at the top right. Below the title, each nonblank comment from any current coach appears as a bullet prefixed with its author’s short name. Referees with no comments still have a card. Cards are sorted by coach, then referee last name and first name. The coach filter selects cards by assigned coach.
 
 ## Data model and persistence
 
@@ -241,5 +264,5 @@ The feature is specified as a referee upgrade voting workflow for all tournament
 - Run shared model, frontend build, and backend tests.
 - Verify authorization for referee coaches and rejection of invalid or ineligible writes.
 - Verify deterministic document IDs and concurrent update behavior.
-- Verify sorting, filters, frozen columns, comment line splitting, and bullet rendering.
+- Verify sorting, filters, card layout at narrow and wide widths, comment line splitting, and bullet rendering.
 - Verify that inactive attendees' historical votes remain persisted but are absent from active views.

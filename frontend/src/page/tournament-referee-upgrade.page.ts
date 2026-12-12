@@ -1,6 +1,8 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { CardModule } from 'primeng/card';
+import { InputTextModule } from 'primeng/inputtext';
 import {
   Attendee,
   RefereeBadgeColor,
@@ -12,8 +14,8 @@ import {
 } from '@tournament-manager/persistent-data-model';
 import { forkJoin, map, Observable, of, switchMap, take } from 'rxjs';
 import { MultiSelectModule } from 'primeng/multiselect';
+import { RadioButtonModule } from 'primeng/radiobutton';
 import { SelectModule } from 'primeng/select';
-import { TableModule } from 'primeng/table';
 import { TabsModule } from 'primeng/tabs';
 import { TextareaModule } from 'primeng/textarea';
 import { AbstractTournamentPage } from '../component/tournament-abstract.page';
@@ -21,6 +23,7 @@ import { AttendeeService } from '../service/attendee.service';
 import { PersonService } from '../service/person.service';
 import { RefereeUpgradeCoachVoteService } from '../service/referee-upgrade/referee-upgrade-coach-vote.service';
 import { RefereeUpgradePanelVoteService } from '../service/referee-upgrade/referee-upgrade-panel-vote.service';
+import { indexToSeeAssignments } from '../service/referee-upgrade/to-see-assignments';
 import { UserService } from '../service/user.service';
 
 /** Page used by referee coaches to evaluate and deliberate referee upgrades. */
@@ -28,11 +31,13 @@ import { UserService } from '../service/user.service';
   selector: 'app-tournament-referee-upgrade',
   standalone: true,
   imports: [
+    CardModule,
+    InputTextModule,
     CommonModule, 
     FormsModule, 
-    MultiSelectModule, 
+    MultiSelectModule,
+    RadioButtonModule,
     SelectModule, 
-    TableModule, 
     TabsModule, 
     TextareaModule],
   template: `
@@ -43,34 +48,68 @@ import { UserService } from '../service/user.service';
         } @else {
         <p-tabs [value]="activeTab()" (valueChange)="activeTab.set($event.toString())">
           <p-tablist>
-            <p-tab value="coach">Coach vote</p-tab>
-            <p-tab value="panel">Panel Vote</p-tab>
-            <p-tab value="upgraded">Upgraded</p-tab>
-            <p-tab value="see">To See</p-tab>
-            <p-tab value="talk">To talk</p-tab>
+            @for (tab of tabs; track tab.value) {
+              <p-tab [value]="tab.value" [attr.aria-label]="tab.label" [title]="tab.label">
+                <span class="tab-heading">
+                  <i [class]="'pi ' + tab.icon" aria-hidden="true"></i>
+                  <span class="tab-label">{{ tab.label }}</span>
+                </span>
+              </p-tab>
+            }
           </p-tablist>
           <p-tabpanels>
             <p-tabpanel value="coach">
-              <div class="filters">
-                <div class="filter-field"><label for="coach-badge-filter">Badge</label><p-select inputId="coach-badge-filter" [options]="badgeOptions" [ngModel]="badgeFilter()" (ngModelChange)="badgeFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any badge" /></div>
-                <div class="filter-field"><label for="coach-category-filter">Category</label><p-select inputId="coach-category-filter" [options]="categoryOptions" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any category" /></div>
+              <div class="filters vote-filters">
+                <div class="filter-field">
+                  <label for="coach-name-filter">Name</label>
+                  <input pInputText id="coach-name-filter" type="search" size="16" [ngModel]="nameFilter()"
+                    (ngModelChange)="nameFilter.set($event)" />
+                </div>
+                <div class="filter-field">
+                  <label for="coach-badge-filter">Badge</label>
+                  <p-select inputId="coach-badge-filter" [options]="badgeOptions" [ngModel]="badgeFilter()" (ngModelChange)="badgeFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any badge" />
+                </div>
+                <div class="filter-field">
+                  <label for="coach-category-filter">Category</label>
+                  <p-select inputId="coach-category-filter" [options]="categoryOptions" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any category" />
+                </div>
+                <div class="filter-field">
+                  <label for="coach-vote-filter">Vote</label>
+                  <p-select inputId="coach-vote-filter" [options]="voteFilterOptions" optionLabel="label"
+                    optionValue="value" [ngModel]="voteFilter()" (ngModelChange)="voteFilter.set($event)"
+                    placeholder="All" />
+                </div>
+                <span class="vote-count" role="status">
+                  {{ coachVotePercentage() }}% of votes completed
+                </span>
               </div>
-              <p-table [value]="coachRows()" stripedRows showGridlines [scrollable]="true" scrollHeight="60vh" frozenWidth="260px">
-                <ng-template #header><tr><th pFrozenColumn>Last name</th><th pFrozenColumn>First name</th><th>Badge</th><th>Category</th><th>Gender</th><th>Vote</th><th>Comment</th></tr></ng-template>
-                <ng-template #body let-row>
-                  <tr>
-                    <td pFrozenColumn [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font">{{ row.person?.lastName }}</td><td pFrozenColumn [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font">{{ row.person?.firstName }}</td>
-                    <td [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font"><span class="badge-value">{{ currentBadge(row) }}/{{ row.attendee.referee?.badgeSystem }}</span></td>
-                    <td>{{ categoryLabel(row.attendee.referee?.category) }}</td><td>{{ row.person?.gender }}</td>
-                    <td class="editable-cell" [style.background-color]="voteColor(row.vote).background" [style.color]="voteColor(row.vote).font"><p-select [options]="voteOptions" [fluid]="true" [styleClass]="voteClass(row.vote)" appendTo="body" [(ngModel)]="row.vote" [disabled]="!canEdit()" (onChange)="saveCoachVote(row)" /></td>
-                    <td class="editable-cell"><textarea pInputTextarea rows="2" [(ngModel)]="row.commentText" [disabled]="!canEdit()" (blur)="saveCoachVote(row)"></textarea></td>
-                  </tr>
-                </ng-template>
-              </p-table>
+              <div class="vote-cards">
+                @for (row of filteredCoachRows(); track row.attendee.id) {
+                  @let headingId = 'coach-referee-' + row.attendee.id;
+                  <p-card role="article" [attr.aria-labelledby]="headingId">
+                    <div class="vote-card-content">
+                      <ng-container *ngTemplateOutlet="cardIdentity; context: { $implicit: row, headingId }" />
+                      <div class="coach-vote-fields">
+                        <p-select [inputId]="'coach-vote-' + row.attendee.id" ariaLabel="Vote" size="large"
+                          [options]="voteOptions" [fluid]="true" [styleClass]="voteClass(row.vote)" appendTo="body"
+                          [(ngModel)]="row.vote" [disabled]="!canEdit()" (onChange)="saveCoachVote(row)" />
+                        <textarea pTextarea autoResize [id]="'coach-comment-' + row.attendee.id" rows="1" [fluid]="true"
+                          aria-label="Comment" [(ngModel)]="row.commentText" [disabled]="!canEdit()"
+                          (blur)="saveCoachVote(row)"></textarea>
+                      </div>
+                    </div>
+                  </p-card>
+                }
+              </div>
             </p-tabpanel>
 
             <p-tabpanel value="panel">
-              <div class="filters">
+              <div class="filters vote-filters">
+                <div class="filter-field">
+                  <label for="panel-name-filter">Name</label>
+                  <input pInputText id="panel-name-filter" type="search" size="16" [ngModel]="nameFilter()"
+                    (ngModelChange)="nameFilter.set($event)" />
+                </div>
                 <div class="filter-field">
                   <label for="panel-badge-filter">Badge</label>
                   <p-select inputId="panel-badge-filter" [options]="badgeOptions" 
@@ -83,115 +122,416 @@ import { UserService } from '../service/user.service';
                     [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" 
                     optionLabel="label" optionValue="value" placeholder="Any category" />
                 </div>
+                <div class="filter-field">
+                  <label for="panel-vote-filter">Vote</label>
+                  <p-select inputId="panel-vote-filter" [options]="voteFilterOptions" optionLabel="label"
+                    optionValue="value" [ngModel]="panelVoteFilter()" (ngModelChange)="panelVoteFilter.set($event)"
+                    placeholder="All" />
+                </div>
+                <span class="vote-count" role="status">
+                  {{ panelVotePercentage() }}% of votes completed
+                </span>
               </div>
-              <div class="wide-table">
-                <p-table [value]="panelRows()" stripedRows showGridlines [scrollable]="true" scrollHeight="60vh" frozenWidth="260px">
-                  <ng-template #header>
-                    <tr>
-                      <th pFrozenColumn>Last name</th>
-                      <th pFrozenColumn>First name</th>
-                      <th>Badge</th>
-                      <th>Category</th>
-                      <th>Gender</th>
-                      <th>Panel Vote</th>
-                      @for (coach of coaches(); track coach.attendee.id) {
-                        <th>{{ coach.attendee.person?.shortName }} 
-                          ({{ coach.attendee.refereeCoach?.badge }}/{{ coach.attendee.refereeCoach?.badgeSystem }})
-                        </th>
-                      }
-                      <th>Need to See</th>
-                      <th>Need to talk</th>
-                      <th>Comment</th>
-                    </tr>
-                  </ng-template>
-                  <ng-template #body let-row>
-                    <tr>
-                      <td pFrozenColumn [style.background-color]="badgeColor(row).background" 
-                        [style.color]="badgeColor(row).font">
-                        {{ row.person?.lastName }}
-                      </td>
-                      <td pFrozenColumn [style.background-color]="badgeColor(row).background" 
-                        [style.color]="badgeColor(row).font">
-                        {{ row.person?.firstName }}
-                      </td>
-                      <td [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font">
-                        <span class="badge-value">{{ currentBadge(row) }}/{{ row.attendee.referee?.badgeSystem }}</span>
-                      </td>
-                      <td>{{ categoryLabel(row.attendee.referee?.category) }}</td>
-                      <td>{{ row.person?.gender }}</td>
-                      <td class="editable-cell" [style.background-color]="voteColor(row.panelVote.vote).background" 
-                        [style.color]="voteColor(row.panelVote.vote).font">
-                        <p-select [options]="voteOptions" [fluid]="true" 
-                          [styleClass]="voteClass(row.panelVote.vote)" 
-                          appendTo="body" [(ngModel)]="row.panelVote.vote" 
+              <div class="vote-cards">
+                @for (row of filteredPanelRows(); track row.attendee.id) {
+                  @let headingId = 'panel-referee-' + row.attendee.id;
+                  <p-card class="panel-card" role="article" [attr.aria-labelledby]="headingId">
+                    <div class="vote-card-content">
+                      <ng-container *ngTemplateOutlet="cardIdentity; context: { $implicit: row, headingId }" />
+                      <div class="panel-fields">
+                        <p-select ariaLabel="Panel Vote" size="large" [options]="voteOptions" [fluid]="true"
+                          [styleClass]="voteClass(row.panelVote.vote)" appendTo="body" [(ngModel)]="row.panelVote.vote"
                           [disabled]="!canEdit()" (onChange)="savePanelVote(row)" />
-                      </td>
-                      @for (coach of coaches(); track coach.attendee.id) {
-                        @let coachVote = row.coachVotes.get(coach.attendee.id) ?? 'Voting'; 
-                        <td [style.background-color]="voteColor(coachVote).background" 
-                          [style.color]="voteColor(coachVote).font">
-                          {{ coachVote }}
-                        </td>
-                      }
-                      <td class="editable-cell"><p-multiselect [options]="coaches()" [fluid]="true" 
-                        appendTo="body" optionLabel="person.shortName" optionValue="attendee.id" 
-                        [(ngModel)]="row.panelVote.needToSee" [disabled]="!canEdit()" 
-                        (onChange)="savePanelVote(row)" />
-                      </td>
-                      <td class="editable-cell"><p-select [options]="talkCoachOptions()" [fluid]="true" 
-                        appendTo="body" optionLabel="label" optionValue="value" 
-                        [(ngModel)]="row.panelVote.needToTalk" 
-                        [disabled]="!canEdit() || row.panelVote.vote !== 'Not yet'" 
-                        (onChange)="savePanelVote(row)" />
-                      </td>
-                      <td class="comments">
-                        @for (line of aggregateComments(row); track $index) {
-                          <div>• {{ line }}</div>
+                        @if (row.panelVote.vote === 'Not yet') {
+                          <div class="follow-up-field" title="Need to talk">
+                            <i class="pi pi-comment" aria-hidden="true"></i>
+                            <p-select ariaLabel="Need to talk" placeholder="Nobody" [options]="talkCoachOptions()"
+                              optionLabel="label" optionValue="value" [fluid]="true" appendTo="body"
+                              [(ngModel)]="row.panelVote.needToTalk" [disabled]="!canEdit()"
+                              (onChange)="savePanelVote(row)" />
+                          </div>
+                        } @else if (row.panelVote.vote !== 'Yes') {
+                          <div class="follow-up-field" title="Need to See">
+                            <i class="pi pi-eye" aria-hidden="true"></i>
+                            <p-multiselect ariaLabel="Need to See" placeholder="Need to See" [options]="coaches()"
+                              optionLabel="attendee.person.shortName" optionValue="attendee.id" [fluid]="true"
+                              appendTo="body" [(ngModel)]="row.panelVote.needToSee" [disabled]="!canEdit()"
+                              (onChange)="savePanelVote(row)" />
+                          </div>
                         }
-                      </td>
-                    </tr>
-                  </ng-template>
-                </p-table>
+                      </div>
+                    </div>
+                    @if (row.coachVoteGroups.length) {
+                      <ul class="panel-coach-votes" aria-label="Coach votes">
+                        @for (group of row.coachVoteGroups; track group.vote) {
+                          <li>
+                            <span class="coach-vote-total">
+                              <strong [style.background-color]="voteColor(group.vote).background"
+                                [style.color]="voteColor(group.vote).font">{{ group.vote }}</strong>
+                              ({{ group.coaches.length }}):
+                            </span>
+                            @for (coach of group.coaches; track coach.attendee.id) {
+                              <span>
+                                {{ coach.attendee.person?.shortName }}
+                                ({{ coach.attendee.refereeCoach?.badge }}/{{ coach.attendee.refereeCoach?.badgeSystem }})
+                              </span>
+                            }
+                          </li>
+                        }
+                      </ul>
+                    }
+                    @if (row.comments.length) {
+                      <ul class="panel-comments" aria-label="Coach comments">
+                        @for (line of row.comments; track $index) {
+                          <li>{{ line }}</li>
+                        }
+                      </ul>
+                    } @else if (row.panelVote.vote === 'Not yet') {
+                      <p class="panel-reasons-error" role="status">
+                        {{ reasonAuthors(row.coachVoteGroups) }} should provide reasons
+                      </p>
+                    }
+                  </p-card>
+                }
               </div>
             </p-tabpanel>
 
-            <p-tabpanel value="upgraded"><div class="filters"><div class="filter-field"><label for="upgraded-badge-filter">Badge</label><p-select inputId="upgraded-badge-filter" [options]="badgeOptions" [ngModel]="badgeFilter()" (ngModelChange)="badgeFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any badge" /></div><div class="filter-field"><label for="upgraded-category-filter">Category</label><p-select inputId="upgraded-category-filter" [options]="categoryOptions" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any category" /></div></div><ng-container *ngTemplateOutlet="summaryTable; context: { rows: upgradedRows() }"></ng-container></p-tabpanel>
-            <p-tabpanel value="see"><div class="filters"><div class="filter-field"><label for="see-coach-filter">Coach</label><p-select inputId="see-coach-filter" [options]="coachOptions()" [ngModel]="coachFilter()" (ngModelChange)="coachFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any coach" /></div></div><ng-container *ngTemplateOutlet="followUpTable; context: { rows: toSeeRows() }"></ng-container></p-tabpanel>
-            <p-tabpanel value="talk"><div class="filters"><div class="filter-field"><label for="talk-coach-filter">Coach</label><p-select inputId="talk-coach-filter" [options]="coachOptions()" [ngModel]="coachFilter()" (ngModelChange)="coachFilter.set($event)" optionLabel="label" optionValue="value" placeholder="Any coach" /></div></div><ng-container *ngTemplateOutlet="followUpTable; context: { rows: toTalkRows(), showComments: true }"></ng-container></p-tabpanel>
+            <p-tabpanel value="upgraded">
+              <div class="filters vote-filters">
+                <div class="filter-field">
+                  <label for="upgraded-badge-filter">Badge</label>
+                  <p-select inputId="upgraded-badge-filter" [options]="badgeOptions" [ngModel]="badgeFilter()"
+                    (ngModelChange)="badgeFilter.set($event)" optionLabel="label" optionValue="value"
+                    placeholder="Any badge" />
+                </div>
+                <div class="filter-field">
+                  <label for="upgraded-category-filter">Category</label>
+                  <p-select inputId="upgraded-category-filter" [options]="categoryOptions" [ngModel]="categoryFilter()"
+                    (ngModelChange)="categoryFilter.set($event)" optionLabel="label" optionValue="value"
+                    placeholder="Any category" />
+                </div>
+              </div>
+              <div class="summary-cards">
+                @for (row of upgradedRows(); track row.attendee.id) {
+                  @let headingId = 'upgraded-referee-' + row.attendee.id;
+                  <p-card role="article" [attr.aria-labelledby]="headingId">
+                    <div class="upgraded-card-content">
+                      <span class="badge-value" [style.background-color]="badgeColor(row).background"
+                        [style.color]="badgeColor(row).font">
+                        {{ currentBadge(row) }}/{{ row.attendee.referee?.badgeSystem }}
+                      </span>
+                      <span>{{ categoryLabel(row.attendee.referee?.category) }}</span>
+                      <h3 [id]="headingId">{{ row.attendee.person?.lastName }} {{ row.attendee.person?.firstName }}</h3>
+                    </div>
+                  </p-card>
+                }
+              </div>
+            </p-tabpanel>
+            <p-tabpanel value="see">
+              <div class="filters vote-filters">
+                <div class="to-see-modes" role="radiogroup" aria-label="Group assignments">
+                  <div class="filter-field">
+                    <p-radiobutton inputId="see-by-coach" name="see-mode" value="coach" [(ngModel)]="toSeeMode" />
+                    <label for="see-by-coach">By coach</label>
+                  </div>
+                  <div class="filter-field">
+                    <p-radiobutton inputId="see-by-referee" name="see-mode" value="referee" [(ngModel)]="toSeeMode" />
+                    <label for="see-by-referee">By referee</label>
+                  </div>
+                </div>
+                @if (toSeeMode() === 'coach') {
+                  <div class="filter-field">
+                    <label for="see-coach-filter">Coach</label>
+                    <p-select inputId="see-coach-filter" [options]="coachOptions()" [(ngModel)]="coachFilter"
+                      optionLabel="label" optionValue="value" placeholder="Any coach" />
+                  </div>
+                } @else {
+                  <div class="filter-field">
+                    <label for="see-name-filter">Name</label>
+                    <input pInputText id="see-name-filter" type="search" size="16" [(ngModel)]="nameFilter" />
+                  </div>
+                  <div class="filter-field">
+                    <label for="see-badge-filter">Badge</label>
+                    <p-select inputId="see-badge-filter" [options]="badgeOptions" [(ngModel)]="badgeFilter"
+                      optionLabel="label" optionValue="value" placeholder="Any badge" />
+                  </div>
+                  <div class="filter-field">
+                    <label for="see-category-filter">Category</label>
+                    <p-select inputId="see-category-filter" [options]="categoryOptions" [(ngModel)]="categoryFilter"
+                      optionLabel="label" optionValue="value" placeholder="Any category" />
+                  </div>
+                }
+              </div>
+              <div class="summary-cards to-see-cards">
+                @if (toSeeMode() === 'coach') {
+                  @for (group of toSeeByCoach(); track group.coach.attendee.id) {
+                    @let headingId = 'see-coach-' + group.coach.attendee.id;
+                    <p-card role="article" [attr.aria-labelledby]="headingId">
+                      <h3 [id]="headingId">{{ group.coach.attendee.person?.shortName }}</h3>
+                      <ul>
+                        @for (referee of group.referees; track referee.attendee.id) {
+                          <li><ng-container *ngTemplateOutlet="refereeSummary; context: { $implicit: referee }" /></li>
+                        }
+                      </ul>
+                    </p-card>
+                  } @empty {
+                    <p role="status">No assignments to show.</p>
+                  }
+                } @else {
+                  @for (group of toSeeByReferee(); track group.referee.attendee.id) {
+                    @let headingId = 'see-referee-' + group.referee.attendee.id;
+                    <p-card role="article" [attr.aria-labelledby]="headingId">
+                      <h3 [id]="headingId">
+                        <ng-container *ngTemplateOutlet="refereeSummary; context: { $implicit: group.referee }" />
+                      </h3>
+                      <ul>
+                        @for (coach of group.coaches; track coach.attendee.id) {
+                          <li>{{ coach.attendee.person?.shortName }}</li>
+                        }
+                      </ul>
+                    </p-card>
+                  } @empty {
+                    <p role="status">No assignments to show.</p>
+                  }
+                }
+              </div>
+            </p-tabpanel>
+            <p-tabpanel value="talk">
+              <div class="filters vote-filters">
+                <div class="filter-field">
+                  <label for="talk-coach-filter">Coach</label>
+                  <p-select inputId="talk-coach-filter" [options]="coachOptions()" [(ngModel)]="coachFilter"
+                    optionLabel="label" optionValue="value" placeholder="Any coach" />
+                </div>
+                <div class="filter-field">
+                  <input id="talk-missing-comments" type="checkbox" [(ngModel)]="missingCommentsOnly" />
+                  <label for="talk-missing-comments">Missing comments only</label>
+                </div>
+              </div>
+              <div class="summary-cards">
+                @for (row of toTalkRows(); track row.attendee.id) {
+                  @let headingId = 'talk-referee-' + row.attendee.id;
+                  <p-card role="article" [attr.aria-labelledby]="headingId">
+                    <header class="talk-card-header">
+                      <h3 [id]="headingId">
+                        <ng-container *ngTemplateOutlet="refereeSummary; context: { $implicit: row }" />
+                      </h3>
+                      <span>{{ row.coachShortName }}</span>
+                    </header>
+                    @if (row.comments.length) {
+                      <ul aria-label="Coach comments">
+                        @for (comment of row.comments; track $index) {
+                          <li>{{ comment }}</li>
+                        }
+                      </ul>
+                    } @else {
+                      <p class="panel-reasons-error" role="status">{{ row.coachShortName }} must provide a comment.</p>
+                    }
+                  </p-card>
+                } @empty {
+                  <p role="status">No assignments to show.</p>
+                }
+              </div>
+            </p-tabpanel>
           </p-tabpanels>
         </p-tabs>
         }
       </div>
     }
 
-    <ng-template #summaryTable let-rows="rows">
-      <p-table [value]="rows" stripedRows showGridlines><ng-template #header><tr><th>Last name</th><th>First name</th><th>Badge</th><th>Category</th></tr></ng-template><ng-template #body let-row><tr><td [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font">{{ row.person?.lastName }}</td><td [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font">{{ row.person?.firstName }}</td><td [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font"><span class="badge-value">{{ currentBadge(row) }}/{{ row.attendee.referee?.badgeSystem }}</span></td><td>{{ categoryLabel(row.attendee.referee?.category) }}</td></tr></ng-template></p-table>
+    <ng-template #refereeSummary let-row>
+      <span class="badge-value" [style.background-color]="badgeColor(row).background" [style.color]="badgeColor(row).font">
+        {{ currentBadge(row) }}/{{ row.attendee.referee?.badgeSystem }}
+      </span>
+      {{ categoryLabel(row.attendee.referee?.category) }}
+      {{ row.attendee.person?.lastName }} {{ row.attendee.person?.firstName }}
     </ng-template>
-    <ng-template #followUpTable let-rows="rows" let-showComments="showComments">
-        <p-table [value]="rows" stripedRows showGridlines><ng-template #header><tr><th>Coach</th><th>Last name</th><th>First name</th>@if (showComments) {<th>Comments</th>}</tr></ng-template><ng-template #body let-row><tr><td>{{ row.coachShortName }}</td><td [style.background-color]="badgeColorForValues(row.badge, row.badgeSystem).background" [style.color]="badgeColorForValues(row.badge, row.badgeSystem).font">{{ row.lastName }}</td><td [style.background-color]="badgeColorForValues(row.badge, row.badgeSystem).background" [style.color]="badgeColorForValues(row.badge, row.badgeSystem).font">{{ row.firstName }}</td>@if (showComments) {<td class="comments">@for (line of row.comments ?? []; track $index) {<div>• {{ line }}</div>}</td>}</tr></ng-template></p-table>
+
+    <ng-template #cardIdentity let-row let-headingId="headingId">
+      <div class="referee-details">
+        <span class="badge-value" [style.background-color]="badgeColor(row).background"
+          [style.color]="badgeColor(row).font">
+          {{ currentBadge(row) }}/{{ row.attendee.referee?.badgeSystem }}
+        </span>
+        <span>{{ categoryLabel(row.attendee.referee?.category) }}</span>
+        @if (row.attendee.person?.gender; as gender) {
+          <span>{{ gender }}</span>
+        }
+      </div>
+      @let refereeName = ((row.attendee.person?.lastName ?? '') + ' ' +
+        (row.attendee.person?.firstName ?? '')).trim();
+      <h3 class="referee-name" [id]="headingId" [title]="refereeName">
+        {{ refereeName }}
+      </h3>
     </ng-template>
+
   `,
   styles: [`
-    .page { margin: 0 auto; }
+    .page {
+      margin: 0 auto;
+      container: upgrade-page / inline-size;
+    }
+    .tab-heading {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    @media (width < 600px) {
+      .tab-label {
+        display: none;
+      }
+    }
     .filters { display: flex; align-items: center; gap: 1rem; flex-wrap: nowrap; margin-bottom: 0.75rem; }
+    .vote-filters {
+      flex-wrap: wrap;
+    }
+    .to-see-modes {
+      display: flex;
+      align-items: center;
+      gap: inherit;
+    }
+    .vote-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
+      gap: 1rem;
+    }
+    .summary-cards {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+    }
+    .upgraded-card-content {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.375rem 0.75rem;
+      overflow-wrap: anywhere;
+    }
+    .upgraded-card-content h3 {
+      margin: 0;
+    }
+    .to-see-cards h3,
+    .talk-card-header h3 {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    .summary-cards ul {
+      margin: 0.5rem 0 0;
+      padding-inline-start: 1.5rem;
+      overflow-wrap: anywhere;
+    }
+    .talk-card-header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) fit-content(45%);
+      align-items: start;
+      gap: 0.75rem;
+    }
+    .talk-card-header h3 {
+      font-weight: 700;
+    }
+    .talk-card-header > span {
+      text-align: end;
+      overflow-wrap: anywhere;
+    }
+    .vote-card-content {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0.375rem 0.5rem;
+    }
+    .referee-details {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      white-space: nowrap;
+    }
+    .referee-name {
+      margin: 0;
+      text-align: end;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .coach-vote-fields,
+    .panel-fields {
+      grid-column: 1 / -1;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.375rem;
+    }
+    .follow-up-field {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .panel-coach-votes {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.375rem;
+      margin: 0.5rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .panel-coach-votes li {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0.125rem 0.5rem;
+      padding: 0.125rem 0.5rem;
+      overflow-wrap: anywhere;
+    }
+    .coach-vote-total {
+      white-space: nowrap;
+    }
+    .coach-vote-total strong {
+      padding-inline: 0.25rem;
+      border-radius: 0.25rem;
+    }
+    .panel-comments {
+      margin: 0.375rem 0 0;
+      padding-inline-start: 1.25rem;
+      overflow-wrap: anywhere;
+    }
+    .panel-card {
+      align-self: start;
+    }
+    .panel-reasons-error {
+      margin: 0.375rem 0 0;
+      text-align: right;
+      overflow-wrap: anywhere;
+      color: var(--p-red-700, #b91c1c);
+    }
+    @container upgrade-page (min-width: 60rem) {
+      .vote-cards {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.5rem;
+        --p-card-body-padding: 0.375rem 0.75rem;
+      }
+      .vote-card-content {
+        grid-template-columns: auto minmax(0, 1.4fr) 11rem minmax(8rem, 1fr);
+        gap: 0.75rem;
+      }
+      .referee-name {
+        text-align: start;
+      }
+      .coach-vote-fields,
+      .panel-fields {
+        display: contents;
+      }
+    }
+    .vote-count {
+      margin-inline-start: auto;
+      white-space: nowrap;
+    }
     .filter-field { display: flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
     .filter-field label { font-weight: 600; }
     .badge-value { display: inline-block; min-width: 2.5rem; padding: 0.2rem 0.4rem; border-radius: 0.25rem; text-align: center; }
-    .wide-table { max-width: 100%; overflow: hidden; }
-    td.editable-cell { padding: 0; }
-    td.editable-cell > p-select, td.editable-cell > p-multiselect, td.editable-cell > textarea { display: block; width: 100%; margin: 0; }
-    td.editable-cell > textarea { min-width: 18rem; box-sizing: border-box; }
-    :host ::ng-deep td.editable-cell > p-select .p-select,
-    :host ::ng-deep td.editable-cell > p-multiselect .p-multiselect { width: 100%; min-width: 100%; margin: 0; border: 0; border-radius: 0; }
-    :host ::ng-deep td.editable-cell > p-select .p-select-label,
-    :host ::ng-deep td.editable-cell > p-multiselect .p-multiselect-label { width: 100%; box-sizing: border-box; }
     .vote-yes, .vote-yes .p-select-label { background: #b7e4c7 !important; color: black !important; }
     .vote-not-yet, .vote-not-yet .p-select-label { background: #f4b6b6 !important; color: black !important; }
     .vote-possible, .vote-possible .p-select-label { background: #b8c7f2 !important; color: black !important; }
     .vote-dns, .vote-dns .p-select-label { background: #e0e0e0 !important; color: black !important; }
     .vote-voting, .vote-voting .p-select-label { background: transparent !important; color: inherit !important; }
-    .comments { min-width: 18rem; white-space: normal; }
-    th, td { white-space: nowrap; }
     .empty-state { margin: 2rem; text-align: center; }
   `],
 })
@@ -202,18 +542,36 @@ export class TournamentRefereeUpgradeComponent extends AbstractTournamentPage {
   private readonly coachVoteService = inject(RefereeUpgradeCoachVoteService);
   private readonly panelVoteService = inject(RefereeUpgradePanelVoteService);
 
+  readonly tabs = [
+    { value: 'coach', label: 'Coach vote', icon: 'pi-user-edit' },
+    { value: 'panel', label: 'Panel Vote', icon: 'pi-users' },
+    { value: 'upgraded', label: 'Upgraded', icon: 'pi-angle-double-up' },
+    { value: 'see', label: 'To See', icon: 'pi-eye' },
+    { value: 'talk', label: 'To talk', icon: 'pi-comment' },
+  ];
   readonly activeTab = signal('coach');
+  readonly toSeeMode = signal<'coach' | 'referee'>('coach');
   readonly referees = signal<RefereeUpgradeReferee[]>([]);
   readonly coaches = signal<RefereeUpgradeCoach[]>([]);
+  readonly panelCoaches = computed(() => [...this.coaches()].sort((a, b) =>
+    (a.attendee.person?.shortName ?? '').localeCompare(b.attendee.person?.shortName ?? ''),
+  ));
   readonly coachVotes = signal<RefereeUpgradeCoachVote[]>([]);
   readonly panelVotes = signal<RefereeUpgradePanelVote[]>([]);
   readonly currentCoach = signal<Attendee | undefined>(undefined);
   readonly dataLoaded = signal(false);
+  readonly nameFilter = signal('');
   badgeFilter = signal<number | null>(null);
   categoryFilter = signal<RefereeCategory | null>(null);
+  readonly voteFilter = signal<UpgradeVote | null>(null);
+  readonly panelVoteFilter = signal<UpgradeVote | null>(null);
   coachFilter = signal<string | null>(null);
 
   readonly voteOptions: UpgradeVote[] = ['Yes', 'Possible', 'Not yet', 'DNS', 'Voting'];
+  readonly voteFilterOptions = [
+    { label: 'All', value: null },
+    ...this.voteOptions.map((vote) => ({ label: vote, value: vote })),
+  ];
   readonly badgeOptions = [{ label: 'All', value: null }, ...[1, 2, 3, 4, 5].map((value) => ({ label: `${value}`, value }))];
   readonly categoryOptions = [
     { label: 'All', value: null },
@@ -236,20 +594,58 @@ export class TournamentRefereeUpgradeComponent extends AbstractTournamentPage {
     return { ...referee, vote: vote?.vote ?? 'Voting', commentText: (vote?.comments ?? []).join('\n') };
   }));
 
+  readonly filteredCoachRows = computed(() => {
+    const vote = this.voteFilter();
+    const rows = vote === null ? this.coachRows() : this.coachRows().filter((row) => row.vote === vote);
+    return this.filterByName(rows);
+  });
+  readonly coachVotePercentage = computed(() =>
+    this.completedVotePercentage(this.filteredCoachRows().map((row) => row.vote)),
+  );
+
   readonly panelRows = computed<PanelVoteRow[]>(() => this.filteredReferees().map((referee) => {
     const panelVote = this.panelVotes().find((item) => item.refereeAttendeeId === referee.attendee.id) ?? this.newPanelVote(referee.attendee.id);
-    const coachVotes = new Map(this.coaches().map((coach) => [
-      coach.attendee.id,
-      this.coachVotes().find((vote) => vote.refereeAttendeeId === referee.attendee.id && vote.coachAttendeeId === coach.attendee.id)?.vote ?? 'Voting',
-    ]));
-    return { ...referee, panelVote: { ...panelVote, needToSee: [...panelVote.needToSee] }, coachVotes };
+    return {
+      ...referee,
+      panelVote: { ...panelVote, needToSee: [...panelVote.needToSee] },
+      coachVoteGroups: this.groupCoachesByVote(referee.attendee.id),
+      comments: this.aggregateCommentsFor(referee.attendee.id),
+    };
   }));
+
+  readonly filteredPanelRows = computed(() => {
+    const vote = this.panelVoteFilter();
+    const rows = vote === null ? this.panelRows() : this.panelRows().filter((row) => row.panelVote.vote === vote);
+    return this.filterByName(rows);
+  });
+  readonly panelVotePercentage = computed(() =>
+    this.completedVotePercentage(this.filteredPanelRows().map((row) => row.panelVote.vote)),
+  );
 
   readonly upgradedRows = computed(() => this.filteredReferees().filter((referee) =>
     this.panelVotes().find((vote) => vote.refereeAttendeeId === referee.attendee.id)?.vote === 'Yes'));
 
-  readonly toSeeRows = computed(() => this.followUpRows('see'));
-  readonly toTalkRows = computed(() => this.followUpRows('talk'));
+  private readonly toSeeAssignments = computed(() =>
+    indexToSeeAssignments(this.referees(), this.coaches(), this.panelVotes()),
+  );
+  readonly toSeeByCoach = computed(() => {
+    const { refereesByCoach } = this.toSeeAssignments();
+    return this.panelCoaches()
+      .filter((coach) => this.coachFilter() === null || coach.attendee.id === this.coachFilter())
+      .map((coach) => ({ coach, referees: refereesByCoach.get(coach.attendee.id) ?? [] }))
+      .filter((group) => group.referees.length > 0);
+  });
+  readonly toSeeByReferee = computed(() => {
+    const { coachesByReferee } = this.toSeeAssignments();
+    return this.filterByName(this.filteredReferees())
+      .map((referee) => ({ referee, coaches: coachesByReferee.get(referee.attendee.id) ?? [] }))
+      .filter((group) => group.coaches.length > 0);
+  });
+  readonly missingCommentsOnly = signal(false);
+  readonly toTalkRows = computed(() => {
+    const rows = this.talkRows();
+    return this.missingCommentsOnly() ? rows.filter((row) => row.comments.length === 0) : rows;
+  });
 
   constructor() {
     super();
@@ -323,12 +719,25 @@ export class TournamentRefereeUpgradeComponent extends AbstractTournamentPage {
     this.panelVoteService.save(row.panelVote).subscribe((saved) => this.upsertPanelVote(saved));
   }
 
-  /** Aggregate coach comments with the coach short name prefix. */
-  aggregateComments(row: PanelVoteRow): string[] {
-    return this.coaches().flatMap((coach) => {
-      const vote = this.coachVotes().find((item) => item.refereeAttendeeId === row.attendee.id && item.coachAttendeeId === coach.attendee.id);
-      return (vote?.comments ?? []).filter(Boolean).map((comment) => `${coach.attendee.person?.shortName ?? ''}: ${comment}`);
-    });
+  /** Names the coaches who voted Not yet, falling back to the panel if none can be named. */
+  protected reasonAuthors(groups: CoachVoteGroup[]): string {
+    const group = groups.find(({ vote }) => vote === 'Not yet');
+    const names = group?.coaches.map(({ attendee: { person } }) =>
+      person?.shortName?.trim() || [person?.firstName, person?.lastName].filter(Boolean).join(' ').trim(),
+    );
+    return names?.filter(Boolean).join(', ') || 'The panel';
+  }
+
+  /** Groups this referee's coaches by vote, treating a missing vote as Voting. */
+  private groupCoachesByVote(refereeAttendeeId: string): CoachVoteGroup[] {
+    const votesByCoach = new Map(this.coachVotes()
+      .filter((vote) => vote.refereeAttendeeId === refereeAttendeeId)
+      .map((vote) => [vote.coachAttendeeId, vote.vote]));
+
+    return this.voteOptions.map((vote) => ({
+      vote,
+      coaches: this.panelCoaches().filter((coach) => (votesByCoach.get(coach.attendee.id) ?? 'Voting') === vote),
+    })).filter((group) => group.coaches.length > 0);
   }
 
   private load(tournamentId: string): void {
@@ -411,6 +820,29 @@ export class TournamentRefereeUpgradeComponent extends AbstractTournamentPage {
     return attendees.map((attendee) => { return { attendee }; });
   }
 
+  /** Returns the rounded percentage of completed visible votes, or zero when no cards match. */
+  private completedVotePercentage(votes: UpgradeVote[]): number {
+    if (!votes.length) return 0;
+    const completed = votes.filter((vote) => vote !== 'Voting').length;
+    return Math.round(100 * completed / votes.length);
+  }
+
+  /** Keeps vote cards whose referee's first and last names together contain every search term. */
+  private filterByName<T extends RefereeUpgradeReferee>(rows: T[]): T[] {
+    const terms = this.normalizeName(this.nameFilter()).split(/\s+/).filter(Boolean);
+    if (!terms.length) return rows;
+
+    return rows.filter(({ attendee }) => {
+      const name = this.normalizeName(`${attendee.person?.firstName ?? ''} ${attendee.person?.lastName ?? ''}`);
+      return terms.every((term) => name.includes(term));
+    });
+  }
+
+  /** Lowercases names and strips Unicode accent marks for local substring matching. */
+  private normalizeName(value: string): string {
+    return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+  }
+
   private filteredReferees(): RefereeUpgradeReferee[] {
     return [...this.referees()]
       .filter((referee) => this.badgeFilter() === null || this.currentBadge(referee) === this.badgeFilter())
@@ -428,37 +860,36 @@ export class TournamentRefereeUpgradeComponent extends AbstractTournamentPage {
       .localeCompare(`${b.attendee.person?.lastName ?? ''} ${b.attendee.person?.firstName ?? ''}`);
   }
 
-  private followUpRows(kind: 'see' | 'talk'): FollowUpRow[] {
-    const rows: FollowUpRow[] = [];
-    for (const panelVote of this.panelVotes()) {
-      const referee = this.referees().find((item) => item.attendee.id === panelVote.refereeAttendeeId);
-      if (!referee) continue;
-      const coachIds = kind === 'see' ? panelVote.needToSee : panelVote.needToTalk ? [panelVote.needToTalk] : [];
-      for (const coachId of coachIds) {
-        const coach = this.coaches().find((item) => item.attendee.id === coachId);
-        if (coach && (this.coachFilter() === null || coach.attendee.id === this.coachFilter())) {
-          rows.push({ 
-            coachShortName: coach.attendee.person?.shortName ?? '', 
-            lastName: referee.attendee.person?.lastName ?? '', 
-            firstName: referee.attendee.person?.firstName ?? '', 
-            badge: this.currentBadge(referee), 
-            badgeSystem: referee.attendee.referee?.badgeSystem, 
-            comments: kind === 'talk' ? this.aggregateCommentsFor(referee.attendee.id) : undefined 
-          });
-        }
-      }
+  /** Lists referees assigned to a coach for discussion, with their aggregated comments. */
+  private talkRows(): TalkCard[] {
+    const assignments = new Map(this.panelVotes().map((vote) => [vote.refereeAttendeeId, vote.needToTalk]));
+    const coaches = new Map(this.coaches().map(({ attendee }) => [attendee.id, attendee]));
+    const rows: TalkCard[] = [];
+
+    // Keep each current referee with an assigned coach matching the selected filter.
+    for (const referee of this.referees()) {
+      const coachId = assignments.get(referee.attendee.id);
+      if (!coachId || (this.coachFilter() !== null && coachId !== this.coachFilter())) continue;
+      const coach = coaches.get(coachId);
+      if (!coach) continue;
+      rows.push({
+        ...referee,
+        coachShortName: coach.person?.shortName ?? '',
+        comments: this.aggregateCommentsFor(referee.attendee.id),
+      });
     }
-    return rows.sort((a, b) => 
-      `${a.coachShortName} ${a.lastName} ${a.firstName}`
-        .localeCompare(`${b.coachShortName} ${b.lastName} ${b.firstName}`));
+    return rows.sort((a, b) => a.coachShortName.localeCompare(b.coachShortName)
+      || (a.attendee.person?.lastName ?? '').localeCompare(b.attendee.person?.lastName ?? '')
+      || (a.attendee.person?.firstName ?? '').localeCompare(b.attendee.person?.firstName ?? ''));
   }
 
+  /** Returns nonblank comments from the referee's current coaches, prefixed with the coach's short name. */
   private aggregateCommentsFor(refereeAttendeeId: string): string[] {
     return this.coaches().flatMap((coach) => {
       const vote = this.coachVotes().find((item) => 
         item.refereeAttendeeId === refereeAttendeeId 
         && item.coachAttendeeId === coach.attendee.id);
-      return (vote?.comments ?? []).filter(Boolean)
+      return (vote?.comments ?? []).filter((comment) => comment?.trim())
         .map((comment) => `${coach.attendee.person?.shortName ?? ''}: ${comment}`);
     });
   }
@@ -497,16 +928,21 @@ interface CoachVoteRow extends RefereeUpgradeReferee {
   commentText: string;
 }
 
-interface PanelVoteRow extends RefereeUpgradeReferee {
-  panelVote: RefereeUpgradePanelVote;
-  coachVotes: Map<string, UpgradeVote>;
+/** Coaches sharing one vote on a referee, ordered by short name. */
+interface CoachVoteGroup {
+  vote: UpgradeVote;
+  coaches: RefereeUpgradeCoach[];
 }
 
-interface FollowUpRow {
+/** Panel decision and individual coach vote groups displayed on one referee's card. */
+interface PanelVoteRow extends RefereeUpgradeReferee {
+  panelVote: RefereeUpgradePanelVote;
+  coachVoteGroups: CoachVoteGroup[];
+  comments: string[];
+}
+
+/** A referee assigned for discussion, with the responsible coach and comments from all current coaches. */
+interface TalkCard extends RefereeUpgradeReferee {
   coachShortName: string;
-  lastName: string;
-  firstName: string;
-  badge: number;
-  badgeSystem?: number;
-  comments?: string[];
+  comments: string[];
 }

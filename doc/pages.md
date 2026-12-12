@@ -36,6 +36,18 @@ Certaines pages sont protegees par `AuthGuard` :
 
 Composant : `TournamentRefereeUpgradeComponent`
 
+Dans `Panel Vote`, la carte de chaque arbitre affiche `Need to See` pour les décisions `Voting`, `Possible` et `DNS`, `Need to talk` pour `Not yet`, et aucun sélecteur de suivi pour `Yes`. Sous la décision du panel, les coachs sont regroupés par vote et triés par nom court dans chaque groupe. Le groupe `Voting` inclut les coachs qui doivent encore se prononcer. Les commentaires suivent les groupes.
+
+Dans l’onglet `Coach vote`, la carte multiligne présente le badge, la catégorie et le genre à gauche de la première ligne, puis le nom et le prénom à droite. Le vote occupe la deuxième ligne et le commentaire la troisième. Sur grand écran, ces informations s’alignent sur une seule rangée. La hauteur du commentaire s’adapte automatiquement au texte.
+
+Dans l’onglet `Upgraded`, chaque arbitre ayant reçu un vote `Yes` du panel apparaît sur une carte qui occupe toute la largeur de l’onglet, sur mobile comme sur ordinateur. La carte affiche d’abord son badge actuel avec son système, puis sa catégorie, son nom et son prénom.
+
+Dans `To See`, les boutons radio permettent de choisir le regroupement. Par défaut, `By coach` affiche une carte par coach avec la liste à puces des arbitres qu’il doit voir et un filtre par coach. `By referee` affiche une carte par arbitre avec la liste à puces des coachs qui doivent le voir. Dans ce mode, on peut combiner le badge, la catégorie et la recherche par mots sur le nom et le prénom, comme dans `Coach vote`. Dans les deux vues, l’arbitre est présenté dans l’ordre badge, catégorie, nom, prénom.
+
+Dans `To talk`, chaque arbitre à qui un coach doit parler a sa propre carte. Le titre en gras présente le badge, la catégorie, le nom et le prénom de l’arbitre. Le nom court du coach chargé de l’entretien figure en haut à droite. En dessous, une liste à puces présente les commentaires des coachs avec le nom de leur auteur. Le filtre par coach permet de retrouver ses entretiens.
+
+Si aucun coach n’a laissé de commentaire sur l’arbitre, un rappel rouge indique le nom du coach chargé de l’entretien. Cocher `Missing comments only` affiche uniquement les cartes concernées, en tenant compte du filtre par coach.
+
 Cette page est accessible aux referee coaches du tournoi depuis l'entree de menu `Referee upgrade`. Elle fournit les onglets `Coach vote`, `Panel Vote`, `Upgraded`, `To See` et `To talk`. Les votes coach sont visibles par les referee coaches ; le vote panel est modifiable par les membres du panel, c'est-a-dire tous les attendees `isRefereeCoach` du tournoi.
 
 Lorsque aucun arbitre ne cherche un upgrade, les onglets sont masques et la page affiche `No referee is currently seeking an upgrade.`.

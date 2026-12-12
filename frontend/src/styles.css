@@ -96,6 +96,12 @@ p-toolbar.top-toolbar {
   z-index: 20000 !important;
 }
 
+@media (width < 600px) {
+  app-tournament-referee-upgrade .p-tablist-nav-button {
+    display: none;
+  }
+}
+
 .tournament-cards {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
