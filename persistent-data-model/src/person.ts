@@ -34,7 +34,7 @@ export interface Person extends PersistentObject {
 export type AttendeeRole = 'Referee' 
   | 'WaterCarrier' // match assignment only; not a tournament membership role
   | 'Player' // player in a team
-  | 'PlayerCoach' // Player and coach of a team
+  | 'PlayerCoach' // Ccoach of a team
   | 'PlayerReferee' // Player and Referee
   | 'CoachReferee' // coach of referees
   | 'Coach' // Alias for CoachReferee

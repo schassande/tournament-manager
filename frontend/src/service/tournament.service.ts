@@ -9,7 +9,7 @@ import {
 import { inject, Injectable, signal } from '@angular/core';
 import { AbstractPersistentDataService } from './abstract-persistent-data.service';
 import { from, map, Observable, of, tap } from 'rxjs';
-import { orderBy, query as firestoreQuery, where } from '@angular/fire/firestore';
+import { doc, orderBy, query as firestoreQuery, runTransaction, where } from '@angular/fire/firestore';
 
 @Injectable({
   providedIn: 'root',
@@ -53,13 +53,27 @@ export class TournamentService extends AbstractPersistentDataService<Tournament>
     );
   }
 
-  /** Prevents persisting a day whose timeslot identifiers are not unique. */
+  /** Validates timeslots and preserves server-managed membership metadata on configuration saves. */
   override save(item: Tournament): Observable<Tournament> {
     const duplicates = item.days.flatMap((day) => duplicateTimeslotIds(day));
     if (duplicates.length > 0) {
       throw new Error(`Duplicate timeslot identifiers: ${duplicates.join(', ')}`);
     }
-    return super.save(item).pipe(tap((savedTournament) => this.setCurrentTournament(savedTournament)));
+    if (!item.id) return super.save(item).pipe(tap((saved) => this.setCurrentTournament(saved)));
+    const ref = doc(this.firestore, colTournament, item.id);
+    const save = runTransaction(this.firestore, async (tx) => {
+      const current = await tx.get(ref);
+      if (!current.exists()) throw new Error('Tournament no longer exists.');
+      const saved = {
+        ...item,
+        managerEmails: current.get('managerEmails') ?? [],
+        managerAttendeeIds: current.get('managerAttendeeIds') ?? [],
+        lastChange: Date.now(),
+      };
+      tx.set(ref, saved);
+      return saved;
+    });
+    return from(save).pipe(tap((saved) => this.setCurrentTournament(saved)));
   }
 
   /**

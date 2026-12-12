@@ -49,6 +49,96 @@ test('index normalization and delimiter escaping do not collide', () => {
   assert.equal(attendeeRoleFlags(['PlayerCoachReferee']).isRefereeCoach, true);
 });
 
+test('manager editor reuses the attendee, preserves hidden roles and updates both metadata arrays atomically', async () => {
+  const tournamentId = 'manager-assignments';
+  const tournament = db.doc(`tournament/${tournamentId}`);
+  const adminEmail = 'identity-admin@example.com';
+  await tournament.set({ id: tournamentId, enablesModules: ['DRAW_DESIGNER'] });
+  const participant = await saveAttendeeHandler(context({ attendee: {
+    ...attendee('before@example.com', tournamentId), roles: ['Referee', 'CoachReferee'],
+  } }, adminEmail));
+  const edit = { firstName: 'Ada', lastName: 'Hill', email: ' New@Example.com ',
+    roles: ['RefereeCoachLeader', 'GameAllocator', 'TournamentManager'] };
+  const save = (current, changes, actor = adminEmail) => saveAttendeeHandler(context({ manager: {
+    tournamentId, attendeeId: current.id, lastChange: current.lastChange, edit: changes,
+  } }, actor));
+  const manager = await save(participant, edit);
+  assert.equal(manager.id, participant.id);
+  assert.deepEqual(manager.roles, ['Referee', 'CoachReferee', ...edit.roles]);
+  assert.equal((await db.doc(`attendee-index/${tournamentId}:before@example.com`).get()).exists, false);
+  assert.equal((await db.doc(`attendee-index/${tournamentId}:new@example.com`).get()).get('attendeeId'), manager.id);
+  assert.deepEqual((await tournament.get()).get('managerEmails'), ['new@example.com']);
+  assert.deepEqual((await tournament.get()).get('managerAttendeeIds'), [manager.id]);
+  await assert.rejects(save(participant, edit), { code: 'aborted' });
+  await assert.rejects(save(manager, null, 'new@example.com'), { code: 'failed-precondition' });
+  await assert.rejects(save(manager, null), { code: 'failed-precondition' });
+  await tournament.update({ enablesModules: [] });
+  await assert.rejects(save(manager, { ...edit, roles: [...edit.roles, 'ResultManager'] }), { code: 'failed-precondition' });
+  const renamed = await save(manager, { ...edit, firstName: 'Ann', roles: ['TournamentManager', 'RefereeCoachLeader'] });
+  assert.ok(renamed.roles.includes('GameAllocator'));
+  const other = await saveAttendeeHandler(context({ manager: { tournamentId, edit: {
+    ...edit, email: 'other-manager@example.com', roles: ['TournamentManager'],
+  } } }, adminEmail));
+  const removals = await Promise.allSettled([save(renamed, null), save(other, null)]);
+  assert.equal(removals.filter(result => result.status === 'fulfilled').length, 1);
+  const final = (await tournament.get()).data();
+  assert.equal(final.managerAttendeeIds.length, 1);
+  assert.equal(final.managerEmails.length, 1);
+  const participantAfter = (await db.doc(`attendee/${participant.id}`).get()).data();
+  assert.ok(participantAfter.roles.includes('Referee'));
+  assert.equal(participantAfter.isTournamentManager, final.managerAttendeeIds.includes(participant.id));
+});
+
+test('manager creation rejects account and membership collisions and uses the selected account identity', async () => {
+  const tournamentId = 'manager-identity';
+  const actor = 'identity-admin@example.com';
+  await db.doc(`tournament/${tournamentId}`).set({ id: tournamentId });
+  const email = 'manager-account@example.com';
+  const profile = person(email);
+  await db.doc('person/manager-account').set(profile);
+  await db.doc(`email_personid/${email}`).set({ personId: 'manager-account' });
+  const edit = { firstName: 'Wrong', lastName: 'Name', email, roles: ['TournamentManager'] };
+  const create = (fields) => saveAttendeeHandler(context({ manager: { tournamentId, edit: fields } }, actor));
+  await assert.rejects(create(edit), { code: 'already-exists' });
+  await assert.rejects(create({ ...edit, email: 'invalid' }), { code: 'invalid-argument' });
+  await assert.rejects(create({ ...edit, roles: [] }), { code: 'invalid-argument' });
+  const linked = await create({ ...edit, personId: 'manager-account' });
+  assert.equal(linked.person.firstName, profile.firstName);
+  assert.equal(linked.person.personId, 'manager-account');
+  await assert.rejects(create({ ...edit, personId: 'manager-account' }), { code: 'already-exists' });
+  const manual = { ...edit, email: 'manual-manager@example.com' };
+  const unlinked = await create(manual);
+  assert.equal(unlinked.person.personId, undefined);
+  await assert.rejects(create(manual), { code: 'already-exists' });
+});
+
+test('new Panel Chair grants require an existing referee coach role in the same tournament', async () => {
+  const chair = 'RefereeCoachLeader';
+  const email = 'chair-candidate@example.com';
+  const candidate = attendee(email);
+  const save = (item) => saveAttendeeHandler(context({ attendee: item }));
+  const grant = (current) => saveAttendeeHandler(context({ manager: {
+    tournamentId: current.tournamentId, attendeeId: current.id, lastChange: current.lastChange,
+    edit: { ...current.person, roles: [chair] },
+  } }));
+  const denied = { code: 'failed-precondition' };
+  await save({ ...candidate, tournamentId: 'identity-other', roles: ['Coach'] });
+  await assert.rejects(save({ ...candidate, roles: ['Coach', chair] }), denied);
+  let current = await save({ ...candidate, roles: ['PlayerCoachReferee'] });
+  await assert.rejects(grant(current), denied);
+  await assert.rejects(save({ ...current, roles: ['Coach', chair] }), denied);
+  for (const role of ['Coach', 'CoachReferee']) {
+    current = await save({ ...current, roles: [role] });
+    current = await grant(current);
+    assert.deepEqual(current.roles, [role, chair]);
+    // Historical assignments survive unrelated edits, even if coach eligibility has since been lost.
+    current = await save({ ...current, roles: [chair] });
+    current = await save({ ...current, comments: 'Edited' });
+    assert.deepEqual(current.roles, [chair]);
+    current = await save({ ...current, roles: [] });
+  }
+});
+
 test('statistics authorize indexed managers and validate target tournaments', async () => {
   await db.doc('tournament-referee-allocation/identity-allocation').set({ tournamentId: 'identity-t' });
   await db.doc('fragment-referee-allocation/identity-fragment').set({ tournamentId: 'identity-t' });
@@ -236,6 +326,10 @@ test('registration retries after a real failed linking commit without duplicatin
 test('tournament bootstrap and cascade are server-authorized and retry after membership disappears', async () => {
   const email = 'bootstrap@example.com';
   await createPersonHandler(context({ person: person(email) }, email));
+  await assert.rejects(createTournamentHandler(context({
+    tournament: { id: '', name: 'New', days: [] },
+    attendee: { ...attendee(email), roles: ['Coach', 'RefereeCoachLeader'] },
+  }, email)), { code: 'failed-precondition' });
   const result = await createTournamentHandler(context({ tournament: { id: '', name: 'New', days: [] }, attendee: attendee(email) }, email));
   assert.deepEqual(result.attendee.roles, ['Referee', 'TournamentManager']);
   await db.doc('game/bootstrap-game').set({ tournamentId: result.tournament.id });

@@ -1,0 +1,90 @@
+<div class="manager-tools">
+  <div class="search">
+    <label for="manager-search">Find a person or attendee</label>
+    <p-autocomplete inputId="manager-search" [(ngModel)]="searchValue" [suggestions]="suggestions()"
+      (completeMethod)="query.set($event.query)" (onSelect)="open($event.value)" optionLabel="label"
+      [disabled]="loading() || busy() || !!loadError()" placeholder="Name, short name or email" fluid>
+      <ng-template #item let-entry>
+        <span>{{ entry.label }} @if (entry.email && entry.email !== entry.label) { · {{ entry.email }} }</span>
+      </ng-template>
+    </p-autocomplete>
+  </div>
+  <button pButton type="button" icon="pi pi-plus" label="Create manager" (click)="open()"
+    [disabled]="loading() || busy() || !!loadError()"></button>
+</div>
+@if (loadError()) {
+  <p role="alert">{{ loadError() }} <button pButton type="button" label="Retry" (click)="reload()"></button></p>
+}
+@if (error() && !draft()) {
+  <p role="alert">{{ error() }}</p>
+}
+<div class="manager-list" [attr.aria-busy]="loading()">
+  @for (entry of cards(); track entry.attendee!.id) {
+    <article>
+      <button class="manager-card" type="button" (click)="open(entry)" [disabled]="busy()">
+        <strong>{{ entry.label }}</strong>
+        <span>{{ entry.email }}
+          @if (entry.person && entry.email) {
+            <i class="pi pi-user linked-account-icon" role="img" aria-label="Email linked to an application account"></i>
+          }
+        </span>
+        @let roles = cardRoles(entry);
+        @if (roles.length) {
+          <span class="role-badges">
+            @for (role of roles; track role) {
+              <p-badge [value]="labels[role]" />
+            }
+          </span>
+        }
+      </button>
+      <button class="remove" pButton type="button" icon="pi pi-trash" severity="danger" [text]="true"
+        [attr.aria-label]="'Remove manager ' + entry.label" [disabled]="busy() || protectedManager(entry)"
+        (click)="remove(entry)"></button>
+    </article>
+  }
+</div>
+<p-confirmdialog>
+  <ng-template #message let-confirmation>{{ confirmation.message }}</ng-template>
+</p-confirmdialog>
+@if (draft(); as form) {
+  @let linked = !!(form.entry?.person || form.entry?.attendee?.person?.personId);
+  <p-dialog [header]="form.entry?.attendee ? 'Edit manager' : 'Create manager'" [visible]="true" [modal]="true"
+    [closable]="!busy()" [closeOnEscape]="!busy()" (visibleChange)="close()" [style]="{ width: 'min(28rem, 95vw)' }">
+    <form #editor="ngForm" (ngSubmit)="editor.valid && form.roles.length && save(form)">
+      <label for="manager-first">First name</label>
+      <input pInputText id="manager-first" name="firstName" [(ngModel)]="form.firstName" [readonly]="linked"
+        [required]="!linked" [disabled]="busy()" />
+      <label for="manager-last">Last name</label>
+      <input pInputText id="manager-last" name="lastName" [(ngModel)]="form.lastName" [readonly]="linked"
+        [required]="!linked" [disabled]="busy()" />
+      <label for="manager-email">Email</label>
+      <input pInputText id="manager-email" name="email" type="email" [(ngModel)]="form.email" [readonly]="linked"
+        [email]="!linked" [required]="!linked" [disabled]="busy()" />
+      <fieldset>
+        <legend>Roles</legend>
+        @for (role of visibleRoles(); track role) {
+          @let needsCoach = role === 'RefereeCoachLeader' && !hasCoachRole();
+          <div class="role">
+            <p-checkbox [inputId]="role" [name]="role" [binary]="true" [ngModel]="form.roles.includes(role)"
+              (ngModelChange)="toggle(form, role, $event)"
+              [disabled]="busy() || needsCoach || (role === 'TournamentManager' ? protectedManager(form.entry) :
+                form.roles.includes('TournamentManager'))" />
+            <label [for]="role">{{ labels[role] }}</label>
+          </div>
+          @if (needsCoach) {
+            <p-message severity="warn" size="small">
+              Assign this attendee a referee coach role in this tournament before selecting Panel Chair.
+            </p-message>
+          }
+        }
+      </fieldset>
+      @if (error()) { <p role="alert">{{ error() }}</p> }
+      <div class="actions">
+        <button pButton type="button" label="Cancel" severity="secondary" (click)="close()" [disabled]="busy()"></button>
+        <button pButton type="submit" [label]="form.entry?.attendee ? 'Save' : 'Create'"
+          [disabled]="busy() || editor.invalid || !form.roles.length ||
+            (!linked && (!form.firstName.trim() || !form.lastName.trim()))"></button>
+      </div>
+    </form>
+  </p-dialog>
+}

@@ -128,6 +128,10 @@ timeslot lorsque nécessaire.
 
 `managerAttendeeIds[]` and `managerEmails[]` are display metadata, not authorization sources. The indexed attendee's `TournamentManager` role grants management rights. The manager editor reads attendees and never recreates roles from the old email lists. Email-only managers must have an attendee even before their account exists.
 
+The Managers tab stores its four assignments in `Attendee.roles`. The display labels Tournament manager, Games manager, Result manager and Panel Chair map to `TournamentManager`, `GameAllocator`, `ResultManager` and `RefereeCoachLeader`. Only TournamentManager contributes to the tournament manager arrays. The server maintains those arrays alongside the attendee and email index. Disabling Draw Designer preserves existing GameAllocator and ResultManager assignments.
+
+A new `RefereeCoachLeader` assignment requires a previously stored `CoachReferee` or `Coach` role on the same attendee. An existing Panel Chair assignment survives unrelated edits even if the participant no longer holds a qualifying role.
+
 Dans l'etat actuel du projet, une grande partie du parametage du tournoi est embarquee dans le document `Tournament` plutot que stockee dans des sous-collections.
 
 ### Configuration d'import FIT

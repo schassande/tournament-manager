@@ -1,7 +1,7 @@
 import { from, map, Observable, tap } from 'rxjs';
 import { Functions, httpsCallable } from '@angular/fire/functions';
 import { inject, Injectable } from '@angular/core';
-import { Attendee, AttendeeRole, normalizeIdentityEmail } from '@tournament-manager/persistent-data-model';
+import { Attendee, AttendeeRole, ManagerAssignment, normalizeIdentityEmail } from '@tournament-manager/persistent-data-model';
 import { AbstractPersistentDataService } from './abstract-persistent-data.service';
 import { collectionData, query, where } from '@angular/fire/firestore';
 
@@ -11,11 +11,13 @@ export const nonRefereeRoles: AttendeeRole[] = [
   'CoachReferee',
   'RefereeUpgrade',
   'RefereeRanker',
+  'RefereeCoachLeader',
   'TournamentManager',
   'GameAllocator',
   'ResultManager',
 ];
 export const nonRefereeCoachRoles: AttendeeRole[] = [
+  'RefereeCoachLeader',
   'Player',
   'Coach',
   'Referee',
@@ -29,6 +31,12 @@ export const nonRefereeCoachRoles: AttendeeRole[] = [
 })
 export class AttendeeService extends AbstractPersistentDataService<Attendee> {
   private readonly functions = inject(Functions);
+
+  /** Applies a scoped role edit without overwriting other participation data. */
+  public async saveManager(manager: ManagerAssignment): Promise<Attendee> {
+    const call = httpsCallable<{ manager: ManagerAssignment }, Attendee>(this.functions, 'saveAttendee');
+    return (await call({ manager })).data;
+  }
 
   /** Saves through the authorized server transaction and preserves caller object identity. */
   public override save(item: Attendee): Observable<Attendee> {

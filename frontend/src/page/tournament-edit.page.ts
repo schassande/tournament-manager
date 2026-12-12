@@ -1,11 +1,10 @@
 import { Component, effect, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin, map, Observable, of, switchMap, take } from 'rxjs';
-import { Attendee, Country, defaultSlotType, Division, ModulesNames, Person, Tournament } from '@tournament-manager/persistent-data-model';
+import { take } from 'rxjs';
+import { Country, defaultSlotType, Division, ModulesNames, Person, Tournament } from '@tournament-manager/persistent-data-model';
 import { UserService } from '../service/user.service';
 import { TournamentService } from '../service/tournament.service';
-import { AttendeeService } from '../service/attendee.service';
-import { PersonService } from '../service/person.service';
+import { TournamentManagersComponent } from '../component/tournament-managers/tournament-managers.component';
 import { DateService } from '../service/date.service';
 import { RegionService } from '../service/region.service';
 import { CommonModule } from '@angular/common';
@@ -22,13 +21,6 @@ import { ButtonModule } from 'primeng/button';
 import { CheckboxModule } from 'primeng/checkbox';
 import { TOURNAMENT_FEATURES, TournamentFeatureOption } from '../config/tournament-features';
 
-interface ManagerView {
-  key: string;
-  email: string;
-  attendee?: Attendee;
-  person?: Person;
-}
-
 @Component({
   selector: 'app-tournament-edit',
   standalone: true,
@@ -44,6 +36,7 @@ interface ManagerView {
     TextareaModule, 
     TournamentFieldsEditComponent, 
     TournamentDaysEditComponent, 
+    TournamentManagersComponent,
     TournamentDivisionsEditComponent],
   template: `
   @if (tournament()) {
@@ -103,26 +96,9 @@ interface ManagerView {
         </p-tabpanel>
 
         <p-tabpanel value="managers">
-          <div class="manager-add">
-            <label for="managerEmail">Email</label>
-            <input id="managerEmail" type="email" pInputText [(ngModel)]="managerEmail"
-              (keyup.enter)="addManager()" placeholder="manager@example.com" />
-            <button pButton type="button" label="Add" icon="pi pi-plus"
-              [disabled]="managerBusy" (click)="addManager()"></button>
-          </div>
-          <div class="manager-list">
-            @for (manager of managers(); track manager.key) {
-              <div class="manager-row">
-                <span>{{ manager.email }}</span>
-                @if (manager.person) {
-                  <span>{{ manager.person.firstName }} {{ manager.person.lastName }}</span>
-                }
-                <button pButton type="button" severity="danger" text="true" icon="pi pi-trash"
-                  [attr.aria-label]="'Remove manager ' + manager.email"
-                  [disabled]="managerBusy" (click)="removeManager(manager)"></button>
-              </div>
-            }
-          </div>
+          @if (activeTab() === 'managers' && tournament()!.id) {
+            <app-tournament-managers [tournamentId]="tournament()!.id" [drawEnabled]="isFeatureEnabled('DRAW_DESIGNER')" />
+          }
         </p-tabpanel>
 
         <p-tabpanel value="features">
@@ -173,12 +149,6 @@ interface ManagerView {
       width: 450px;
       height: 60px;
     }
-    .manager-add, .manager-row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-    .manager-add label { min-width: 80px; }
-    .manager-add input { min-width: 280px; }
-    .manager-row { max-width: 600px; border-bottom: 1px solid #ddd; padding: 6px 0; }
-    .manager-row span:first-child { flex: 1; }
-    .manager-row span:nth-child(2) { flex: 1; }
     .feature-table { width: 100%; border-collapse: collapse; }
     .feature-table th, .feature-table td { padding: 8px; border-bottom: 1px solid #ddd; text-align: left; }
     .feature-table th:first-child, .feature-table td:first-child { width: 90px; text-align: center; }
@@ -200,9 +170,6 @@ export class TournamentEditComponent  implements OnInit {
   countries: Country[] = this.regionService.countries;
   readonly features: TournamentFeatureOption[] = TOURNAMENT_FEATURES;
   errors = signal<string[]>([]);
-  managers = signal<ManagerView[]>([]);
-  managerEmail = '';
-  managerBusy = false;
   constructor() {
     effect(() => {
       const tournament = this.tournament();
@@ -330,7 +297,6 @@ export class TournamentEditComponent  implements OnInit {
         if (t) {
           t.id = tournamentId;
           this.tournament.set(t);
-          this.loadManagers(t);
         } else {
           console.error('Tournament not found: ', tournamentId, t);
           this.router.navigate(['/tournament']);
@@ -351,8 +317,8 @@ export class TournamentEditComponent  implements OnInit {
       const errors = [];
       if (!tournament.name || tournament.name.length <4) errors.push('Tournament name is too short (4 characters minimum)');
       if (!tournament.regionId) errors.push('Tournament region is not defined');
-      if (tournament.managerAttendeeIds.length === 0) errors.push('Tournament managers are not defined');
-      if (tournament.managerEmails.length === 0) errors.push('Emails of tournament manager are not defined');
+      if (!tournament.id && !tournament.managerAttendeeIds.length) errors.push('Tournament managers are not defined');
+      if (!tournament.id && !tournament.managerEmails.length) errors.push('Emails of tournament manager are not defined');
       if (!tournament.countryId) errors.push('Tournament country is not defined');
       if (tournament.divisions.length === 0) errors.push('At least one tournament division is required');
       if (tournament.fields.length === 0) errors.push('At least one tournament field is required');
@@ -361,177 +327,6 @@ export class TournamentEditComponent  implements OnInit {
       return errors;
     });
     return this.errors().length === 0;
-  }
-
-  /** Adds a manager, keeping the email list and attendee list consistent. */
-  addManager() {
-    const tournament = this.tournament();
-    const email = this.normalizeEmail(this.managerEmail);
-    if (!tournament || !email || !this.isValidEmail(email)) {
-      this.errors.set(['A valid manager email is required']);
-      return;
-    }
-    if (tournament.managerEmails.includes(email)) {
-      this.managerEmail = '';
-      return;
-    }
-    this.managerBusy = true;
-    this.personService
-      .byEmail(email)
-      .pipe(
-        switchMap((person) =>
-          this.attendeeService.findByEmail(tournament.id, email).pipe(
-            switchMap((attendees) =>
-              this.ensureManagerAttendee(
-                tournament,
-                person || {
-                  id: '',
-                  userAuthId: '',
-                  email,
-                  firstName: '',
-                  lastName: '',
-                  shortName: email,
-                  countryId: '',
-                  regionId: '',
-                  lastChange: 0,
-                },
-                attendees[0],
-              ),
-            ),
-          ),
-        ),
-      )
-      .subscribe({
-        next: (result) => {
-          result.tournament.managerEmails = Array.from(new Set([...result.tournament.managerEmails, email]));
-          this.saveManagerData(result.tournament, result.attendee).subscribe({
-            next: () => {
-              this.managerBusy = false;
-              this.managerEmail = '';
-              this.loadManagers(result.tournament);
-            },
-            error: (err) => {
-              this.managerBusy = false;
-              console.error('Unable to save manager', err);
-            },
-          });
-        },
-        error: (err) => {
-          this.managerBusy = false;
-          console.error('Unable to add manager', err);
-        },
-      });
-  }
-
-  /** Removes a manager without deleting an existing attendee. */
-  removeManager(manager: ManagerView) {
-    const tournament = this.tournament();
-    if (!tournament) return;
-    tournament.managerEmails = tournament.managerEmails.filter((email) => email !== manager.email);
-    if (manager.attendee) {
-      manager.attendee.isTournamentManager = false;
-      manager.attendee.roles = manager.attendee.roles.filter((role) => role !== 'TournamentManager');
-      tournament.managerAttendeeIds = tournament.managerAttendeeIds.filter((id) => id !== manager.attendee!.id);
-    }
-    this.managerBusy = true;
-    this.saveManagerData(tournament, manager.attendee).subscribe({
-      next: () => {
-        this.managerBusy = false;
-        this.loadManagers(tournament);
-      },
-      error: (err) => {
-        this.managerBusy = false;
-        console.error('Unable to remove manager', err);
-      },
-    });
-  }
-
-  private readonly attendeeService = inject(AttendeeService);
-  private readonly personService = inject(PersonService);
-
-  private ensureManagerAttendee(
-    tournament: Tournament,
-    person: Person,
-    attendee?: Attendee,
-  ): Observable<{ tournament: Tournament; attendee: Attendee; person: Person }> {
-    const managerAttendee: Attendee = attendee ?? {
-      id: '',
-      lastChange: Date.now(),
-      tournamentId: tournament.id,
-      person: {
-        ...(person.id ? { personId: person.id } : {}),
-        countryId: person.countryId,
-        firstName: person.firstName,
-        lastName: person.lastName ?? '',
-        regionId: person.regionId,
-        shortName: person.shortName ?? '',
-        email: person.email ?? '',
-        gender: person.gender ?? 'M',
-        phone: person.phone ?? '',
-      },
-      roles: [],
-      isPlayer: false,
-      isReferee: false,
-      isRefereeCoach: false,
-      isTournamentManager: false,
-    };
-    this.markAsTournamentManager(managerAttendee);
-    return of({ tournament, attendee: managerAttendee, person });
-  }
-
-  /** Saves display metadata before a possible self-revocation of management rights. */
-  private saveManagerData(tournament: Tournament, attendee?: Attendee): Observable<Tournament> {
-    return this.tournamentService
-      .save(tournament)
-      .pipe(switchMap((saved) => (attendee ? this.attendeeService.save(attendee).pipe(map(() => saved)) : of(saved))));
-  }
-
-  /** Loads actual manager roles without repairing or granting rights from legacy email lists. */
-  private loadManagers(tournament: Tournament): void {
-    this.attendeeService
-      .findTournamentManager(tournament.id)
-      .pipe(
-        switchMap((attendees) =>
-          attendees.length
-            ? forkJoin(
-                attendees.map((attendee) => {
-                  const email = attendee.person?.email || '';
-                  return this.personService.byEmail(email).pipe(map((person) => ({ email, attendee, person })));
-                }),
-              )
-            : of([]),
-        ),
-      )
-      .subscribe({
-        next: (entries) => {
-          tournament.managerEmails = entries.map((entry) => entry.email).filter(Boolean);
-          tournament.managerAttendeeIds = entries.map((entry) => entry.attendee.id);
-          this.managers.set(
-            entries.map((entry) => ({
-              key: entry.attendee.id,
-              email: entry.email,
-              attendee: entry.attendee,
-              ...(entry.person ? { person: entry.person } : {}),
-            })),
-          );
-        },
-        error: (error) => console.error('Unable to load managers', error),
-      });
-  }
-
-  /** Marks an attendee as manager without changing its other roles. */
-  private markAsTournamentManager(attendee: Attendee): void {
-    attendee.isTournamentManager = true;
-    // Some legacy attendees have no roles array yet.
-    attendee.roles ??= [];
-    if (!attendee.roles.includes('TournamentManager')) attendee.roles.push('TournamentManager');
-  }
-
-  private normalizeEmail(email: string): string { 
-    return (email ?? '').trim().toLowerCase();
-  }
-  private isValidEmail(email: string): boolean { 
-    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email); 
   }
 
   private buildDefaultTournament(currentUser: Person): Tournament {

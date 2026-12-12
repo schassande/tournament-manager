@@ -75,12 +75,16 @@ All these callables require verified Firebase email. Supplied UID/email or role 
 |---|---|---|---|
 | `createPerson` | `{ person: Person }` | `Person` | Verified self-registration only. Creates Person/email index transactionally, then links all matching attendees. |
 | `deletePerson` | `{ personId: string, deleteAccount: true }` | empty | Owner or platform admin. Deletes Authentication, Person, and account email index; preserves attendees and tournament indexes. |
-| `saveAttendee` | `{ attendee: Attendee }` | `Attendee` | Indexed manager or platform admin. Empty ID creates; a supplied ID must exist. Normalizes email, derives flags, validates Person links, and updates the index atomically. |
+| `saveAttendee` | `{ attendee: Attendee }` or `{ manager: ManagerAssignment }` | `Attendee` | Indexed manager or platform admin. Creates or updates the attendee, derives flags, and maintains its email index and the tournament manager metadata in one transaction. |
 | `deleteAttendee` | `{ id: string }` | empty | Indexed manager or platform admin. Deletes attendee and only its owned index entry. |
 | `createTournament` | `{ tournament: Tournament, attendee: Attendee }` | `{ tournament, attendee }` | Verified creator with an existing profile. Allocates IDs and creates tournament, first manager, and index atomically. |
 | `deleteTournament` | `{ tournamentId: string }` | `{ deletedDocuments: number }` | Current manager/admin on every attempt. Deletes related collections, attendees/index, then tournament. |
 
 `createPerson` rejects another owner's email/UID. A repeat for the same identity returns the existing Person and repeats linking. Linking queries `where("person.email", "==", createdPerson.email)` and paginates only matching attendees in pages of 150. Attendee emails are normalized by creation/update; registration never scans the whole collection. Transactions recheck current identity and email and update only `person.personId` and `lastChange`. Each invocation queries matching attendees again; no completion state is persisted. Concurrent attendee saves consult the Person index, so new membership converges to the correct link.
+
+`ManagerAssignment` carries `tournamentId` and `edit`. Supply `attendeeId` and the displayed `lastChange` to edit an existing participant. The server reports `aborted` for a stale revision. An edit contains the selected management `roles`, first name, last name, email and optional `personId`. For linked identities the server reads the Person profile. Manual entry rejects an existing account email. Setting `edit` to `null` removes all management assignments from the specified participant while preserving their other roles. Self-revocation and removal of the last tournament manager fail with `failed-precondition`.
+
+Both `saveAttendee` request shapes reject a new Panel Chair grant with `failed-precondition` unless the attendee already holds `CoachReferee` or `Coach` in the tournament and retains a qualifying role in the save. The tournament creation callable applies the same check to the initial attendee.
 
 `createPerson` and `deleteTournament` have 540-second timeouts, matched by the frontend. Registration retries reuse the newly created account and repeat the filtered linking operation.
 

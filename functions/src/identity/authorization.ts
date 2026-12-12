@@ -1,6 +1,6 @@
 import * as admin from 'firebase-admin';
 import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
-import { Attendee, attendeeCoachRoles, attendeeIndexId, colAttendeeIndex, normalizeIdentityEmail } from '../persistent-data-model';
+import { Attendee, attendeeCoachRoles, attendeeIndexId, colAttendeeIndex, normalizeIdentityEmail, Tournament } from '../persistent-data-model';
 
 /** Verified caller identity derived exclusively from Firebase Authentication. */
 export interface Identity { uid: string; email: string; }
@@ -45,9 +45,9 @@ export async function indexedAttendee(tx: admin.firestore.Transaction, identity:
     && normalizeIdentityEmail(attendee.person.email) === identity.email ? { ...attendee, id } : undefined;
 }
 
-/** Authorizes management of an existing tournament through current roles. */
+/** Authorizes management through current roles and returns the tournament read in this transaction. */
 export async function authorizeManager(tx: admin.firestore.Transaction, identity: Identity,
-  tournamentId: string): Promise<void> {
+  tournamentId: string): Promise<Tournament> {
   requireDocumentId(tournamentId);
   const db = admin.firestore();
   const tournament = await tx.get(db.collection('tournament').doc(tournamentId));
@@ -57,6 +57,7 @@ export async function authorizeManager(tx: admin.firestore.Transaction, identity
   if (!isAdmin && !actor?.roles?.includes('TournamentManager')) {
     throw new HttpsError('permission-denied', 'Tournament manager access is required.');
   }
+  return tournament.data() as Tournament;
 }
 
 /** Authorizes attendee merge for a tournament manager or an eligible referee coach. */

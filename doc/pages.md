@@ -1,5 +1,15 @@
 # Pages de l'application
 
+## Onglet Managers du tournoi
+
+Dans la configuration d’un tournoi, la recherche par prénom, nom, nom court ou email réunit les comptes disponibles et les participants de ce tournoi. Un compte déjà participant apparaît une seule fois. Sélectionner un participant permet de lui attribuer des rôles sur sa fiche existante. « Create manager » sert à inscrire une personne sans compte avec son prénom, son nom et son email.
+
+Chaque gestionnaire a une carte, avec un badge par rôle visible sous son email. À la création d’un participant, « Tournament manager » est coché par défaut et peut être décoché. Pour un participant existant, la fiche reprend ses rôles enregistrés. Son identité est modifiable s’il est sans compte.
+
+Cocher « Tournament manager » conserve les autres rôles cochés. « Games manager » et « Result manager » restent enregistrés et sont masqués tant que Draw Designer est désactivé. Pour attribuer « Panel Chair », le participant doit déjà être coach d’arbitres dans ce tournoi (`CoachReferee` ou `Coach`). Sinon, la case est désactivée et un avertissement explique le prérequis.
+
+La corbeille ouvre une confirmation. Le bouton « Remove », de sévérité `danger`, retire tous les rôles de gestion. Le participant conserve ses autres rôles et ses affectations. Un gestionnaire de tournoi conserve son propre accès et le tournoi garde toujours au moins un gestionnaire.
+
 ## Vue generale
 
 Le routage Angular est defini dans `frontend/src/app/app.routes.ts`.

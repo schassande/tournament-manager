@@ -1,11 +1,12 @@
 import * as admin from 'firebase-admin';
 import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { Attendee, attendeeIndexId, attendeeRoleFlags, attendeeRoles, colAttendeeIndex,
-  identityKeyComponent, normalizeIdentityEmail } from '../persistent-data-model';
+  identityKeyComponent, ManagerAssignment, normalizeIdentityEmail, requiresDrawDesigner } from '../persistent-data-model';
 import { authorizeManager, requireDocumentId, verifiedIdentity } from '../identity/authorization';
+import { applyManagerAssignment, updateManagerMetadata, validateDrawRoles, validatePanelChairGrant } from './manager-assignment';
 
-/** Request for a complete attendee save, with a server-generated ID for creation. */
-export interface SaveAttendeeRequest { attendee: Attendee; }
+/** The existing full-document save and the scoped Managers tab command share one transactional endpoint. */
+export type SaveAttendeeRequest = { attendee: Attendee } | { manager: ManagerAssignment };
 /** Request identifying an attendee to delete. */
 export interface DeleteAttendeeRequest { id: string; }
 
@@ -89,22 +90,41 @@ export async function prepareIndexMutation(tx: admin.firestore.Transaction, atte
   };
 }
 
-/** Saves an attendee and its index atomically after authorizing the persisted tournament. */
+/** Saves a full participant or applies a manager edit, maintaining its index and manager metadata atomically. */
 export async function saveAttendeeHandler(request: CallableRequest<SaveAttendeeRequest>): Promise<Attendee> {
   const identity = verifiedIdentity(request);
-  const prepared = prepareAttendee(request.data?.attendee);
+  const data = request.data;
+  if (!data || typeof data !== 'object' || ('manager' in data) === ('attendee' in data)) {
+    throw new HttpsError('invalid-argument', 'Specify one attendee or manager edit.');
+  }
+  const command = 'manager' in data ? data.manager : undefined;
+  const prepared = 'attendee' in data ? prepareAttendee(data.attendee) : undefined;
+  const tournamentId = command?.tournamentId ?? prepared?.tournamentId;
+  requireDocumentId(tournamentId);
+  const id = command?.attendeeId ?? prepared?.id;
+  if (id) requireDocumentId(id);
   const db = admin.firestore();
-  const ref = prepared.id ? db.collection('attendee').doc(prepared.id) : db.collection('attendee').doc();
+  const ref = id ? db.collection('attendee').doc(id) : db.collection('attendee').doc();
   return db.runTransaction(async tx => {
     const previous = (await tx.get(ref)).data() as Attendee | undefined;
-    if (prepared.id && !previous) throw new HttpsError('not-found', 'Attendee not found.');
-    if (previous && previous.tournamentId !== prepared.tournamentId) {
+    if (id && !previous) throw new HttpsError('not-found', 'Attendee not found.');
+    if (previous && previous.tournamentId !== tournamentId) {
       throw new HttpsError('permission-denied', 'An attendee cannot change tournaments.');
     }
-    await authorizeManager(tx, identity, prepared.tournamentId);
-    const attendee = prepareAttendee({ ...prepared, id: ref.id });
+    const tournament = await authorizeManager(tx, identity, tournamentId);
+    const input = command ? await applyManagerAssignment(tx, command, ref.id, previous) : prepared!;
+    if (command?.edit && !tournament.enablesModules?.includes('DRAW_DESIGNER')) {
+      input.roles.push(...(previous?.roles ?? []).filter(requiresDrawDesigner));
+    }
+    const attendee = prepareAttendee({ ...input, id: ref.id });
+    validateDrawRoles(tournament, attendee, previous);
+    validatePanelChairGrant(attendee, previous);
     await resolvePersonLink(tx, attendee, previous);
+    if (command?.edit && !input.person?.personId && attendee.person?.personId) {
+      throw new HttpsError('already-exists', 'This email belongs to an account. Select it from the search results.');
+    }
     const writeIndex = await prepareIndexMutation(tx, attendee, previous);
+    await updateManagerMetadata(tx, identity.email, attendee, previous);
     tx.set(ref, attendee);
     writeIndex();
     return attendee;
@@ -121,7 +141,9 @@ export async function deleteAttendeeHandler(request: CallableRequest<DeleteAtten
     const old = (await tx.get(ref)).data() as Attendee | undefined;
     if (!old) return;
     await authorizeManager(tx, identity, old.tournamentId);
-    const writeIndex = await prepareIndexMutation(tx, { ...old, id: ref.id, person: undefined }, old);
+    const removed = { ...old, id: ref.id, roles: [], person: undefined };
+    const writeIndex = await prepareIndexMutation(tx, removed, old);
+    await updateManagerMetadata(tx, identity.email, removed, old);
     tx.delete(ref);
     writeIndex();
   });
