@@ -97,7 +97,7 @@ describe('TournamentListComponent', () => {
     expect(page.querySelector('#country-filter')?.textContent?.trim()).toBe('All');
   });
 
-  it('collapses the selector rows and Clear together below 600px and preserves the active region', async () => {
+  it('starts with collapsed filters below 600px and preserves the active region when toggled', async () => {
     const fixture = TestBed.createComponent(TournamentListComponent);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -117,6 +117,13 @@ describe('TournamentListComponent', () => {
         await new Promise<void>(resolve => frame.contentWindow!.requestAnimationFrame(() => resolve()));
         expect(frame.contentWindow!.innerWidth).toBe(width);
       };
+      await resize(599);
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(bounds('.filter-options').width).toBe(0);
+      expect(bounds('#clear-tournament-filters').width).toBe(0);
+      expect(bounds('input[formControlName="name"]').width).toBeGreaterThan(0);
+      toggle.click();
+      fixture.detectChanges();
       for (const width of [320, 599]) {
         await resize(width);
         expect(toggle.getBoundingClientRect().width).toBeGreaterThan(0);

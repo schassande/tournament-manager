@@ -46,7 +46,7 @@ export class TournamentListComponent {
   ];
   readonly STORAGE_KEY = 'tournament-list.filters';
   protected readonly pageSize = 20;
-  protected readonly filtersExpanded = signal(true);
+  protected readonly filtersExpanded = signal(false);
 
   private readonly formBuilder = inject(FormBuilder);
   private readonly filterService = inject(FilterService);
