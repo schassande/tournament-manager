@@ -89,6 +89,29 @@ test('manager editor reuses the attendee, preserves hidden roles and updates bot
   assert.equal(participantAfter.isTournamentManager, final.managerAttendeeIds.includes(participant.id));
 });
 
+test('referee management assignments can be combined, edited and removed independently of participation', async () => {
+  const email = 'referee-duties@example.com';
+  const initial = await saveAttendeeHandler(context({ attendee: attendee(email) }));
+  const ref = db.doc(`attendee/${initial.id}`);
+  const existingRoles = ['Referee', 'Coach', 'RefereeRanker'];
+
+  const roles = ['RefereeManager', 'RefereeUpgradeManager', 'RefereeRankManager'];
+  const change = (current, selected) => saveAttendeeHandler(context({ manager: {
+    tournamentId: current.tournamentId, attendeeId: current.id, lastChange: current.lastChange,
+    edit: selected ? { firstName: 'Test', lastName: 'Participant', email, roles: selected } : null,
+  } }));
+  for (const role of ['RefereeUpgradeManager', 'RefereeRankManager']) {
+    await assert.rejects(change(initial, [role]), { code: 'failed-precondition' });
+  }
+  await ref.update({ roles: existingRoles });
+  const assigned = await change(initial, roles);
+  assert.deepEqual((await ref.get()).get('roles'), [...existingRoles, ...roles]);
+  assert.equal(assigned.isTournamentManager, false);
+  const edited = await change(assigned, ['RefereeUpgradeManager']);
+  assert.deepEqual(edited.roles, [...existingRoles, 'RefereeUpgradeManager']);
+  assert.deepEqual((await change(edited, null)).roles, existingRoles);
+});
+
 test('manager creation rejects account and membership collisions and uses the selected account identity', async () => {
   const tournamentId = 'manager-identity';
   const actor = 'identity-admin@example.com';
@@ -137,6 +160,64 @@ test('new Panel Chair grants require an existing referee coach role in the same 
     assert.deepEqual(current.roles, [chair]);
     current = await save({ ...current, roles: [] });
   }
+});
+
+test('a panel chair alone can manage the referee roster only in their indexed tournament', async () => {
+  const email = 'roster-chair@example.com';
+  const chair = await saveAttendeeHandler(context({ attendee: { ...attendee(email), roles: ['Coach'] } }));
+  await saveAttendeeHandler(context({ attendee: { ...chair, roles: ['Coach', 'RefereeCoachLeader'] } }));
+  await saveAttendeeHandler(context({ attendee: { ...chair, roles: ['RefereeCoachLeader'] } }));
+  const save = item => saveAttendeeHandler(context({ attendee: item }, email));
+  const remove = id => deleteAttendeeHandler(context({ id }, email));
+  const denied = { code: 'permission-denied' };
+
+  const referee = await save(attendee(''));
+  const edited = await save({ ...referee, referee: { badge: 3, badgeSystem: 5, category: 'O' },
+    person: { ...referee.person, email: 'roster-ref@example.com' } });
+  assert.equal((await db.doc(`attendee/${edited.id}`).get()).get('referee.badge'), 3);
+  const index = db.doc('attendee-index/identity-t:roster-ref@example.com');
+  assert.equal((await index.get()).get('attendeeId'), edited.id);
+  await assert.rejects(save({ ...edited, roles: ['Referee', 'TournamentManager'] }), denied);
+  await assert.rejects(save({ ...edited, roleRestrictions: [] }), denied);
+  const coach = await save({ ...attendee(''), roles: ['Coach'] });
+  const editedCoach = await save({ ...coach, refereeCoach: { badge: 2, badgeSystem: 5 } });
+  assert.equal((await db.doc(`attendee/${coach.id}`).get()).get('refereeCoach.badge'), 2);
+  await assert.rejects(save({ ...editedCoach, roles: ['Coach', 'TournamentManager'] }), denied);
+  await assert.rejects(save({ ...attendee('', 'identity-other'), roles: ['Coach'] }), denied);
+  await remove(coach.id);
+  assert.equal((await db.doc(`attendee/${coach.id}`).get()).exists, false);
+  const combined = await saveAttendeeHandler(context({ attendee: { ...attendee(''), roles: ['PlayerCoachReferee'] } }));
+  await assert.rejects(remove(combined.id), denied);
+  const retiredCoach = await save({ ...combined, roles: ['PlayerReferee'] });
+  assert.equal(retiredCoach.isRefereeCoach, false);
+  assert.equal(retiredCoach.isReferee, true);
+  await assert.rejects(save(attendee('', 'identity-other')), denied);
+  await assert.rejects(remove(chair.id), denied);
+  await assert.rejects(saveAttendeeHandler(context({ manager: { tournamentId: 'identity-t',
+    attendeeId: edited.id, lastChange: edited.lastChange, edit: null } }, email)), denied);
+  await remove(edited.id);
+  assert.equal((await db.doc(`attendee/${edited.id}`).get()).exists, false);
+  assert.equal((await index.get()).exists, false);
+
+  const player = await save({ ...attendee(''), roles: ['Referee', 'PlayerReferee', 'Player'], player: { teamId: 'a' } });
+  await assert.rejects(remove(player.id), denied);
+  const retained = await save({ ...player, roles: ['Player'] });
+  assert.equal(retained.isReferee, false);
+  assert.equal(retained.player.teamId, 'a');
+  await assert.rejects(save({ ...retained, roles: ['Referee'] }), denied);
+  const legacy = { ...player, id: 'legacy-roster-player', roles: [] };
+  await db.doc(`attendee/${legacy.id}`).set(legacy);
+  await assert.rejects(remove(legacy.id), denied);
+  assert.equal((await save({ ...legacy, roles: ['Player'] })).isReferee, false);
+  const mixed = await saveAttendeeHandler(context({ attendee: {
+    ...attendee('roster-manager@example.com'), roles: ['PlayerCoachReferee', 'TournamentManager'],
+  } }));
+  await assert.rejects(save({ ...mixed, person: { ...mixed.person, email: 'changed@example.com' } }), denied);
+  await assert.rejects(remove(mixed.id), denied);
+  const retainedManager = await save({ ...mixed, roles: ['PlayerCoach', 'TournamentManager'] });
+  assert.equal(retainedManager.isReferee, false);
+  assert.equal(retainedManager.isRefereeCoach, true);
+  assert.equal(retainedManager.isTournamentManager, true);
 });
 
 test('statistics authorize indexed managers and validate target tournaments', async () => {

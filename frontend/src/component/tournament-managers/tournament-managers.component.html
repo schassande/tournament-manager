@@ -60,22 +60,17 @@
       <label for="manager-email">Email</label>
       <input pInputText id="manager-email" name="email" type="email" [(ngModel)]="form.email" [readonly]="linked"
         [email]="!linked" [required]="!linked" [disabled]="busy()" />
-      <fieldset>
+      <fieldset [attr.aria-describedby]="hasCoachRole() ? null : 'coach-role-note'">
         <legend>Roles</legend>
         @for (role of visibleRoles(); track role) {
-          @let needsCoach = role === 'RefereeCoachLeader' && !hasCoachRole();
+          @let needsCoach = requiresRefereeCoach(role) && !hasCoachRole();
           <div class="role">
             <p-checkbox [inputId]="role" [name]="role" [binary]="true" [ngModel]="form.roles.includes(role)"
               (ngModelChange)="toggle(form, role, $event)"
               [disabled]="busy() || needsCoach || (role === 'TournamentManager' ? protectedManager(form.entry) :
                 form.roles.includes('TournamentManager'))" />
-            <label [for]="role">{{ labels[role] }}</label>
+            <label [for]="role">{{ labels[role] }}{{ needsCoach ? ' *' : '' }}</label>
           </div>
-          @if (needsCoach) {
-            <p-message severity="warn" size="small">
-              Assign this attendee a referee coach role in this tournament before selecting Panel Chair.
-            </p-message>
-          }
         }
       </fieldset>
       @if (error()) { <p role="alert">{{ error() }}</p> }
@@ -85,6 +80,11 @@
           [disabled]="busy() || editor.invalid || !form.roles.length ||
             (!linked && (!form.firstName.trim() || !form.lastName.trim()))"></button>
       </div>
+      @if (!hasCoachRole()) {
+        <p-message id="coach-role-note" severity="warn" size="small">
+          * These roles require a referee coach assignment in this tournament.
+        </p-message>
+      }
     </form>
   </p-dialog>
 }

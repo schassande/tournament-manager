@@ -20,6 +20,7 @@ import {
   normalizeIdentityEmail,
   Person,
   requiresDrawDesigner,
+  requiresRefereeCoach,
 } from '@tournament-manager/persistent-data-model';
 import { AttendeeService } from '../../service/attendee.service';
 import { PersonService } from '../../service/person.service';
@@ -57,6 +58,7 @@ interface ManagerDraft {
 export class TournamentManagersComponent {
   readonly tournamentId = input.required<string>();
   readonly drawEnabled = input.required<boolean>();
+  readonly requiresRefereeCoach = requiresRefereeCoach;
   readonly labels = managerRoleLabels;
   private readonly attendees = inject(AttendeeService);
   private readonly people = inject(PersonService);

@@ -48,13 +48,20 @@ export async function indexedAttendee(tx: admin.firestore.Transaction, identity:
 /** Authorizes management through current roles and returns the tournament read in this transaction. */
 export async function authorizeManager(tx: admin.firestore.Transaction, identity: Identity,
   tournamentId: string): Promise<Tournament> {
+  return authorizeTournamentMutation(tx, identity, tournamentId);
+}
+
+/** Allows a verified panel chair to perform a validated referee roster edit in their own tournament. */
+export async function authorizeTournamentMutation(tx: admin.firestore.Transaction, identity: Identity,
+  tournamentId: string, isRefereeEdit?: () => boolean): Promise<Tournament> {
   requireDocumentId(tournamentId);
   const db = admin.firestore();
   const tournament = await tx.get(db.collection('tournament').doc(tournamentId));
   if (!tournament.exists) throw new HttpsError('not-found', 'Tournament not found.');
   const isAdmin = await platformAdmin(tx, identity);
   const actor = isAdmin ? undefined : await indexedAttendee(tx, identity, tournamentId);
-  if (!isAdmin && !actor?.roles?.includes('TournamentManager')) {
+  if (!isAdmin && !actor?.roles.includes('TournamentManager')
+    && !(actor?.roles.includes('RefereeCoachLeader') && isRefereeEdit?.())) {
     throw new HttpsError('permission-denied', 'Tournament manager access is required.');
   }
   return tournament.data() as Tournament;

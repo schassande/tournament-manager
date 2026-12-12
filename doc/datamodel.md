@@ -128,9 +128,9 @@ timeslot lorsque nécessaire.
 
 `managerAttendeeIds[]` and `managerEmails[]` are display metadata, not authorization sources. The indexed attendee's `TournamentManager` role grants management rights. The manager editor reads attendees and never recreates roles from the old email lists. Email-only managers must have an attendee even before their account exists.
 
-The Managers tab stores its four assignments in `Attendee.roles`. The display labels Tournament manager, Games manager, Result manager and Panel Chair map to `TournamentManager`, `GameAllocator`, `ResultManager` and `RefereeCoachLeader`. Only TournamentManager contributes to the tournament manager arrays. The server maintains those arrays alongside the attendee and email index. Disabling Draw Designer preserves existing GameAllocator and ResultManager assignments.
+The Managers tab stores its assignments in `Attendee.roles`. Tournament manager, Games manager and Result manager map to `TournamentManager`, `GameAllocator` and `ResultManager`. Panel Chair, Referee manager, Referee upgrade manager and Referee ranking manager map to `RefereeCoachLeader`, `RefereeManager`, `RefereeUpgradeManager` and `RefereeRankManager`. Only TournamentManager contributes to the tournament manager arrays. The server maintains those arrays alongside the attendee and email index. Disabling Draw Designer preserves existing GameAllocator and ResultManager assignments.
 
-A new `RefereeCoachLeader` assignment requires a previously stored `CoachReferee` or `Coach` role on the same attendee. An existing Panel Chair assignment survives unrelated edits even if the participant no longer holds a qualifying role.
+A new `RefereeCoachLeader`, `RefereeUpgradeManager` or `RefereeRankManager` assignment requires a previously stored `CoachReferee` or `Coach` role on the same attendee. An existing Panel Chair assignment survives unrelated edits even if the participant no longer holds a qualifying role.
 
 Dans l'etat actuel du projet, une grande partie du parametage du tournoi est embarquee dans le document `Tournament` plutot que stockee dans des sous-collections.
 
@@ -171,7 +171,7 @@ contient uniquement les slots indisponibles.
 - `divisionIds[]` (optionnel) : divisions autorisées
 - `refereeeCategories[]` (optionnel) : catégories d'arbitres autorisées
 
-Direct attendee writes are forbidden. `saveAttendee` and `deleteAttendee` authorize indexed tournament managers or platform administrators. `tournamentId` is immutable. Registration-time linking is a narrowly scoped server action.
+Direct attendee writes are forbidden. Indexed tournament managers and platform administrators can manage attendees through `saveAttendee` and `deleteAttendee`. An indexed `RefereeCoachLeader` can also create, edit and remove referees and referee coaches in that tournament. The transaction preserves other roles, their account ownership and fields outside the relevant roster editor. An attendee with remaining roles retains the attendee document and email index. `tournamentId` is immutable. Registration-time linking is a narrowly scoped server action.
 
 `roles[]` is authoritative; role flags are derived on the server. Coach roles are `Coach`, `CoachReferee`, `PlayerCoach`, and `PlayerCoachReferee`. `roleRestrictions[]` remains stored but is not enforced by this change.
 

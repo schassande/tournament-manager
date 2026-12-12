@@ -1,23 +1,17 @@
-import { from, map, Observable, tap } from 'rxjs';
-import { Functions, httpsCallable } from '@angular/fire/functions';
 import { inject, Injectable } from '@angular/core';
-import { Attendee, AttendeeRole, ManagerAssignment, normalizeIdentityEmail } from '@tournament-manager/persistent-data-model';
+import { collectionData, getDocs, query, where } from '@angular/fire/firestore';
+import { Functions, httpsCallable } from '@angular/fire/functions';
+import { from, map, Observable, tap } from 'rxjs';
+import {
+  Attendee, AttendeeRole, ManagerAssignment, normalizeIdentityEmail, refereeRosterRoles, rolesWithoutReferee,
+} from '@tournament-manager/persistent-data-model';
 import { AbstractPersistentDataService } from './abstract-persistent-data.service';
-import { collectionData, query, where } from '@angular/fire/firestore';
 
-export const nonRefereeRoles: AttendeeRole[] = [
-  'Player',
-  'Coach',
-  'CoachReferee',
-  'RefereeUpgrade',
-  'RefereeRanker',
-  'RefereeCoachLeader',
-  'TournamentManager',
-  'GameAllocator',
-  'ResultManager',
-];
 export const nonRefereeCoachRoles: AttendeeRole[] = [
   'RefereeCoachLeader',
+  'RefereeManager',
+  'RefereeUpgradeManager',
+  'RefereeRankManager',
   'Player',
   'Coach',
   'Referee',
@@ -107,6 +101,15 @@ export class AttendeeService extends AbstractPersistentDataService<Attendee> {
     return this.query(query(this.itemsCollection(), where('tournamentId', '==', tournamentId)));
   }
 
+  /** Loads roster and actor together, preserving stored coach fields during full-document referee edits. */
+  loadRosterAttendees(tournamentId: string): Observable<Attendee[]> {
+    const snapshot = this.runInContext(() => {
+      const members = query(this.itemsCollection(), where('tournamentId', '==', tournamentId));
+      return getDocs(members);
+    });
+    return from(snapshot).pipe(map(rows => rows.docs.map(row => ({ ...row.data(), id: row.id }) as Attendee)));
+  }
+
   /** Watches manager roles across tournaments for the attendee's normalized email. */
   watchManagedTournamentIds(email: string): Observable<ReadonlySet<string>> {
     const memberships = this.runInContext(() => {
@@ -146,7 +149,7 @@ export class AttendeeService extends AbstractPersistentDataService<Attendee> {
   }
   /** Reports whether an attendee has no roles outside referee participation. */
   isOnlyReferee(attendee: Attendee): boolean {
-    return attendee.roles.filter((role) => nonRefereeRoles.indexOf(role) >= 0).length === 0;
+    return rolesWithoutReferee(refereeRosterRoles(attendee)).length === 0;
   }
   /** Reports whether an attendee has no roles outside coach participation. */
   isOnlyRefereeCoach(attendee: Attendee): boolean {

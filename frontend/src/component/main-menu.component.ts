@@ -378,34 +378,32 @@ export class MainMenuComponent {
   private buildTournamentGroups(tournament: Tournament): DrawerMenuGroup[] {
     const gameEntries: DrawerMenuEntry[] = [];
     const refereeEntries: DrawerMenuEntry[] = [];
+    const base = `/tournament/${tournament.id}`;
     if (this.hasAnyRole('TournamentManager', 'GameAllocator', 'ResultManager')) {
       if (this.hasRole('TournamentManager') && this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
-        gameEntries.push(this.entry('Draw designer', 'pi pi-sitemap', `/tournament/${tournament.id}/draw-designer`));
-        gameEntries.push(
-          this.entry('Game planning', 'pi pi-calendar-clock', `/tournament/${tournament.id}/draw-planning`),
-        );
+        gameEntries.push(this.entry('Draw designer', 'pi pi-sitemap', `${base}/draw-designer`));
+        gameEntries.push(this.entry('Game planning', 'pi pi-calendar-clock', `${base}/draw-planning`));
       }
       if (!this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
-        gameEntries.push(this.entry('Games', 'pi pi-calendar', `/tournament/${tournament.id}/game`));
+        gameEntries.push(this.entry('Games', 'pi pi-calendar', `${base}/game`));
       }
       if (this.hasAnyRole('TournamentManager', 'ResultManager') && this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
-        gameEntries.push(this.entry('Manage scores', 'pi pi-pencil', `/tournament/${tournament.id}/manage-score`));
+        gameEntries.push(this.entry('Manage scores', 'pi pi-pencil', `${base}/manage-score`));
       }
     }
     if (this.moduleEnabled(tournament, 'DRAW_DESIGNER')) {
-      gameEntries.push(this.entry('View draw', 'pi pi-sitemap', `/draw/${tournament.id}`));
+      gameEntries.push(this.entry('View draw', 'pi pi-sitemap', `${base}/draw`));
     }
     if (this.hasRole('TournamentManager') && this.moduleEnabled(tournament, 'FIT_IMPORT')) {
-      gameEntries.push(this.entry('Import FIT', 'pi pi-download', `/tournament/${tournament.id}/fit-import`));
+      gameEntries.push(this.entry('Import FIT', 'pi pi-download', `${base}/fit-import`));
     }
-    if (this.hasAnyRole('TournamentManager', 'RefereeRanker')) {
-      refereeEntries.push(this.entry('Referees', 'pi pi-users', `/tournament/${tournament.id}/referee`));
+    if (this.hasAnyRole('TournamentManager', 'RefereeCoachLeader', 'RefereeManager')) {
+      refereeEntries.push(this.entry('Referees', 'pi pi-users', `${base}/referee`));
     }
     if (this.hasAnyRole('TournamentManager', 'RefereeCoachLeader')) {
-      refereeEntries.push(this.entry('Coaches', 'pi pi-users', `/tournament/${tournament.id}/coach`));
+      refereeEntries.push(this.entry('Coaches', 'pi pi-users', `${base}/coach`));
     }
     const disabled = !this.hasReferees();
-    const base = `/tournament/${tournament.id}`;
     if (this.hasRefereeCoachRightOrManager()) {
       refereeEntries.push(this.entry('Allocations', 'pi pi-calendar', `${base}/allocation`, disabled));
     }
@@ -414,9 +412,7 @@ export class MainMenuComponent {
       refereeEntries.push(this.entry('Upgrades', 'pi pi-arrow-up', `${base}/referee-upgrade`, disabled));
     }
     if (this.moduleEnabled(tournament, 'RANKING') && this.hasRefereeCoachRight()) {
-      refereeEntries.push(
-        this.entry('Ranking', 'pi pi-sort-amount-down', `${base}/basic-ranking`, disabled),
-      );
+      refereeEntries.push(this.entry('Ranking', 'pi pi-sort-amount-down', `${base}/basic-ranking`, disabled));
     }
     return [
       { label: 'Games', entries: gameEntries },

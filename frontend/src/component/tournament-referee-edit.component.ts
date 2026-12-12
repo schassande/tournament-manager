@@ -46,7 +46,7 @@ import { AttendeeUnavailabilityComponent } from './attendee-unavailability.compo
           <div class="form-field">
             <label for="playerTeam">Search a person:</label>
             <p-autocomplete [(ngModel)]="existingStr" [suggestions]="existingPersons" optionLabel="firstName"
-              [forceSelection]="true" (completeMethod)="searchExisting()" class="longText"
+              [forceSelection]="true" [disabled]="identityLocked" (completeMethod)="searchExisting()" class="longText"
               (onSelect)="onSelectPerson($event.value)">
               <ng-template #header>
                 <div class="font-medium px-3 py-2">Found persons</div>
@@ -87,7 +87,8 @@ import { AttendeeUnavailabilityComponent } from './attendee-unavailability.compo
             </div>
             <div class="form-field">
               <label for="email">Email</label>
-              <input id="email" type="email" pInputText [(ngModel)]="referee!.attendee.person!.email" class="longText" maxlength="50"/>
+              <input id="email" type="email" pInputText [(ngModel)]="referee!.attendee.person!.email"
+                [disabled]="identityLocked" class="longText" maxlength="50"/>
             </div>
             <div class="form-field">
               <label for="phone">Phone</label>
@@ -102,7 +103,7 @@ import { AttendeeUnavailabilityComponent } from './attendee-unavailability.compo
                 [(ngModel)]="referee!.attendee!.referee!.badgeSystem"
                 min="3" max="6" style="width: 2rem;" (change)="adjustUpgrade()"/>
                 <span>levels</span>
-              @if (refereeCountry!.badgeSystem! > 0) {
+              @if (refereeCountry?.badgeSystem) {
                 <span class="inputInfo">Country badge system: {{refereeCountry!.badgeSystem}}</span>
               }
             </div>
@@ -168,6 +169,7 @@ export class TournamentRefereeEditComponent implements OnInit{
   personService = inject(PersonService);
 
   @Input() referee: Referee|undefined;
+  @Input() identityLocked = false;
   @Input() teams : TeamDivision[] = []
   @Input() tournament : Tournament|undefined = undefined;
 
@@ -205,7 +207,7 @@ export class TournamentRefereeEditComponent implements OnInit{
     // update the referee with the selected team
     this.referee!.team = team;
     if (this.referee!.attendee.player) {
-      this.referee!.attendee.player.teamId;
+      this.referee!.attendee.player.teamId = team.id;
     } else {
       this.referee!.attendee.player = { teamId: team.id, num: -1 };
     }
@@ -216,12 +218,13 @@ export class TournamentRefereeEditComponent implements OnInit{
       this.existingPersons = persons;
     });
   }
-  onSelectPerson(person: Person) {
-    console.log('onSelectPerson', person);
-    this.referee!.attendee.person!.personId = person.id;
-    this.referee!.attendee.person = person;
-    if (person.referee) this.referee!.attendee!.referee = person.referee
-    if (person.refereeCoach) this.referee!.attendee!.refereeCoach = person.refereeCoach
+  /** Copies the selected account's identity and referee details into the tournament roster. */
+  onSelectPerson(person: Person): void {
+    if (this.identityLocked || !this.referee) return;
+    const { id, email, firstName, lastName, shortName, countryId, regionId, gender, phone } = person;
+    this.referee.attendee.person = { personId: id, email, firstName, lastName, shortName, countryId, regionId,
+      ...(gender && { gender }), ...(phone && { phone }) };
+    if (person.referee) this.referee.attendee.referee = person.referee;
   }
   personToLabel(person:any): string {
     const country = this.regionService.countryById(person.countryId)

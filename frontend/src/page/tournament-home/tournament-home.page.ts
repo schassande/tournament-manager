@@ -187,30 +187,36 @@ export class TournamentHomeComponent implements OnInit {
     const { tournament, refereeCount } = this.overview()!;
     const roles = new Set(attendees.flatMap((attendee) => attendee.roles));
     const modules = new Set(tournament.enablesModules ?? []);
-    const manager = roles.has('TournamentManager') || roles.has('GameAllocator');
-    const coach = roles.has('CoachReferee') || roles.has('RefereeCoachLeader');
+    const manager = roles.has('TournamentManager');
+    const refereeCoach = roles.has('CoachReferee') || roles.has('Coach');
+    const base = `/tournament/${tournament.id}`;
     const actions: HomeAction[] = [];
-    if (manager) {
+    if (manager || roles.has('GameAllocator')) {
       if (modules.has('FIT_IMPORT')) {
-        actions.push({ label: 'FIT Import', path: `/tournament/${tournament.id}/fit-import` });
+        actions.push({ label: 'FIT Import', path: `${base}/fit-import` });
       } else if (modules.has('DRAW_DESIGNER')) {
-        actions.push({ label: 'Draw Designer', path: `/tournament/${tournament.id}/draw-designer` });
+        actions.push({ label: 'Draw Designer', path: `${base}/draw-designer` });
       }
-      actions.push({ label: 'View games list', path: `/tournament/${tournament.id}/game` });
+      if (!modules.has('DRAW_DESIGNER')) {
+        actions.push({ label: 'View games list', path: `${base}/game` });
+      }
     }
-    if (manager || coach) {
-      actions.push(
-        { label: 'Manage referees', path: `/tournament/${tournament.id}/referee` },
-        { label: 'Manage referee Coaches', path: `/tournament/${tournament.id}/coach` },
-      );
+    if (manager || roles.has('RefereeCoachLeader') || roles.has('RefereeManager')) {
+      actions.push({ label: 'Manage referees', path: `${base}/referee` });
+    }
+    if (manager || roles.has('RefereeCoachLeader')) {
+      actions.push({ label: 'Manage referee Coaches', path: `${base}/coach` });
     }
     if (refereeCount > 0) {
-      if (manager || coach) {
-        actions.push({ label: 'Allocate referees on games', path: `/tournament/${tournament.id}/allocation` });
+      if (manager || refereeCoach) {
+        actions.push({ label: 'Allocate referees on games', path: `${base}/allocation` });
       }
-      actions.push({ label: 'View referee planning', path: `/tournament/${tournament.id}/referee-planning` });
-      if (coach && modules.has('UPGRADE')) {
-        actions.push({ label: 'Manage referee upgrades', path: `/tournament/${tournament.id}/referee-upgrade` });
+      actions.push({ label: 'View referee planning', path: `${base}/referee-planning` });
+      if (modules.has('UPGRADE') && (refereeCoach || manager)) {
+        actions.push({ label: 'Manage referee upgrades', path: `${base}/referee-upgrade` });
+      }
+      if (modules.has('RANKING') && (refereeCoach || manager)) {
+        actions.push({ label: 'Manage referee ranking', path: `${base}/basic-ranking` });
       }
     }
     return actions;

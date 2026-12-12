@@ -131,7 +131,7 @@ export const routes: Routes = [
     canActivate: [AuthGuard],
   },
   {
-    path: 'draw/:tournamentId',
+    path: 'tournament/:tournamentId/draw',
     loadComponent: () => import('../page/draw-view/draw-view.page').then((m) => m.DrawViewPage),
     data: { title: 'View draw' },
   },

@@ -31,20 +31,26 @@ export interface Person extends PersistentObject {
   refereeCoach? : RefereeCoachInfo;
 }
 /** Tournament roles and match-assignment roles; WaterCarrier is assignment-only. */
-export type AttendeeRole = 'Referee' 
+export type AttendeeRole = 
+  'Referee' 
+  | 'PlayerReferee' // Player and Referee
   | 'WaterCarrier' // match assignment only; not a tournament membership role
   | 'Player' // player in a team
   | 'PlayerCoach' // Ccoach of a team
-  | 'PlayerReferee' // Player and Referee
-  | 'CoachReferee' // coach of referees
-  | 'Coach' // Alias for CoachReferee
   | 'PlayerCoachReferee' // PlayerCoach and Referee
-  | 'RefereeUpgrade' // manage Referee upgrades
-  | 'RefereeRanker' // manager Referee ranking
-  | 'RefereeCoachLeader' // leader of the referee coach
+
+  | 'CoachReferee' // coach of referees
+  | 'RefereeCoach' // coach of referees
+  | 'Coach' // Alias for CoachReferee
+
+  | 'RefereeCoachLeader' // Manager of the referee coaches & referees (Panel chair)
+  | 'RefereeManager' // manager of the referees
+  | 'RefereeUpgradeManager' // manager of the Referee upgrades
+  | 'RefereeRankManager' // manager of the Referee ranking
+
   | 'TournamentManager' // Manager of the tournament
   | 'GameAllocator'  // Manager of the game allocation
-  | 'ResultManager'; // Manage game results
+  | 'ResultManager'; // Manage game results/Scores
 
 export type Gender = 'M' | 'F';
 

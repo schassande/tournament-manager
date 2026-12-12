@@ -1,5 +1,5 @@
 import { Attendee } from './tournament';
-import { AttendeeRole } from './person';
+import { AttendeeRole, isReferee } from './person';
 
 /** Server-owned deterministic tournament/email lookup; never stores copied roles. */
 export interface AttendeeIndex { attendeeId: string; }
@@ -25,10 +25,38 @@ export function attendeeIndexId(tournamentId: string, email: string): string {
 /** Roles that confer referee-coach eligibility, including combined roles. */
 export const attendeeCoachRoles: readonly AttendeeRole[] = ['Coach', 'CoachReferee', 'PlayerCoach', 'PlayerCoachReferee'];
 
+/** Removes coaching duties while preserving the player's referee participation in combined roles. */
+export function rolesWithoutCoach(roles: readonly AttendeeRole[]): AttendeeRole[] {
+  const remaining = roles.filter(role => role !== 'Coach' && role !== 'CoachReferee').map(role => {
+    if (role === 'PlayerCoach') return 'Player';
+    if (role === 'PlayerCoachReferee') return 'PlayerReferee';
+    return role;
+  });
+  return [...new Set(remaining)];
+}
+
+/** Reconstructs referee participation for older roster rows that only stored the query flags. */
+export function refereeRosterRoles(attendee: Attendee): AttendeeRole[] {
+  const roles = attendee.roles ?? [];
+  if (!attendee.isReferee || roles.some(isReferee)) return roles;
+  return [...roles, attendee.isPlayer ? 'PlayerReferee' : 'Referee'];
+}
+
+/** Removes referee participation while retaining the player and coach parts of combined roles. */
+export function rolesWithoutReferee(roles: readonly AttendeeRole[]): AttendeeRole[] {
+  const remaining = roles.filter(role => role !== 'Referee').map(role => {
+    if (role === 'PlayerReferee') return 'Player';
+    if (role === 'PlayerCoachReferee') return 'PlayerCoach';
+    return role;
+  });
+  return [...new Set(remaining)];
+}
+
 /** Supported persisted attendee roles. */
 export const attendeeRoles: readonly AttendeeRole[] = [
   'Referee', 'Player', 'PlayerCoach', 'PlayerReferee', 'CoachReferee', 'Coach', 'PlayerCoachReferee',
-  'RefereeUpgrade', 'RefereeRanker', 'RefereeCoachLeader', 'TournamentManager', 'GameAllocator', 'ResultManager',
+  'RefereeManager', 'RefereeUpgradeManager', 'RefereeRankManager', 'RefereeCoachLeader', 'TournamentManager',
+  'GameAllocator', 'ResultManager',
 ];
 
 /** Derives query/UI flags from authoritative roles; clients cannot assign independent privileges. */

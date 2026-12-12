@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { ConfirmationService } from 'primeng/api';
 import { DialogService } from 'primeng/dynamicdialog';
 import { of } from 'rxjs';
@@ -9,6 +9,7 @@ import { AttendeeService } from '../../service/attendee.service';
 import { PersonService } from '../../service/person.service';
 import { RegionService } from '../../service/region.service';
 import { TournamentService } from '../../service/tournament.service';
+import { UserService } from '../../service/user.service';
 import { TournamentRefereeCoachComponent } from './tournament-referee-coach.page';
 
 describe('coach identity autosave', () => {
@@ -30,7 +31,10 @@ describe('coach identity autosave', () => {
     TestBed.configureTestingModule({
       providers: [
         { provide: AttendeeService, useValue: attendees },
-        { provide: TournamentService, useValue: { currentTournament } },
+        { provide: TournamentService, useValue: { currentTournament,
+          byId: () => of({ id: 'tournament-1', regionId: 'Europe', countryId: 'FRA' }), setCurrentTournament: () => {} } },
+        { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ tournamentId: 'tournament-1' })) } },
+        { provide: UserService, useValue: { currentUser$: () => ({ email: 'chair@example.com' }) } },
         { provide: PersonService, useValue: {} },
         { provide: RegionService, useValue: {} },
         { provide: Router, useValue: {} },
@@ -47,6 +51,15 @@ describe('coach identity autosave', () => {
         person: { firstName: 'A', lastName: 'Smith', shortName: '' },
       } as Attendee,
     };
+  });
+
+  it('loads the route tournament and displays legacy coach rows without saving on entry', () => {
+    expect(page.tournament()?.id).toBe('tournament-1');
+    expect(attendees.findTournamentRefereeCoaches).toHaveBeenCalledWith('tournament-1');
+    attendees.findTournamentRefereeCoaches.and.returnValue(of([coach.attendee]));
+    page.loadRefereeCoaches();
+    expect(page.refereeCoaches()[0].attendee.refereeCoach?.badge).toBe(0);
+    expect(attendees.save).not.toHaveBeenCalled();
   });
 
   it('saves only the latest typing after 500 ms of inactivity', fakeAsync(() => {

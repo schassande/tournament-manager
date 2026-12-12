@@ -140,14 +140,16 @@ This subsection is always expanded. Its entries are displayed with a small right
 
 | Label | Icon | Route | Required module | Required right |
 |---|---|---|---|---|
-| Referees | `pi pi-users` | `/tournament/:tournamentId/referee` | Core | `TournamentManager` or a referee-management right |
-| Coaches | `pi pi-users` | `/tournament/:tournamentId/coach` | Core | `TournamentManager` or a referee-coach-management right |
+| Referees | `pi pi-users` | `/tournament/:tournamentId/referee` | Core | `TournamentManager`, `RefereeRanker` or `RefereeCoachLeader` |
+| Coaches | `pi pi-users` | `/tournament/:tournamentId/coach` | Core | `TournamentManager` or `RefereeCoachLeader`, including an empty roster |
 | Allocations | `pi pi-calendar` | `/tournament/:tournamentId/allocation` | Core | `TournamentManager` or `RefereeCoach` |
 | Planning | `pi pi-calendar` | `/tournament/:tournamentId/referee-planning` | Core | All users |
 | Upgrades | Existing upgrade icon | `/tournament/:tournamentId/referee-upgrade` | `UPGRADE` | `TournamentManager` or `RefereeCoach` |
 | Ranking | `pi pi-sort-amount-down` | `/tournament/:tournamentId/basic-ranking` | `RANKING` | `RefereeCoach` |
 
 When the drawer opens, it checks whether the selected tournament has at least one registered referee, including player referees. Eligible Allocations, Planning, Upgrades and Ranking buttons are greyed out and disabled until a referee is confirmed. Signed-in users use a lookup limited to one matching attendee. Guests use the public tournament overview for Planning.
+
+The Referees entry is enabled even for an empty roster. A verified attendee whose sole role is `RefereeCoachLeader` (Panel Chair) can open the tournament named in the URL, add its first referee, edit referee details and remove referees. Removing referee participation preserves other roles, including player and coach participation within combined roles. Only a tournament manager or platform administrator can change the tournament-wide player-referee setting.
 
 These are visual subsections of the drawer, not collapsible or interactive submenus. The groups and all eligible entries are always expanded.
 

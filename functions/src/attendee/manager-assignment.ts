@@ -2,7 +2,7 @@ import * as admin from 'firebase-admin';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { requireDocumentId } from '../identity/authorization';
 import {
-  Attendee, isManagerRole, isRefereeCoach, ManagerAssignment, normalizeIdentityEmail, Person, requiresDrawDesigner, Tournament,
+  Attendee, isManagerRole, isRefereeCoach, ManagerAssignment, normalizeIdentityEmail, Person, requiresRefereeCoach, requiresDrawDesigner, Tournament,
 } from '../persistent-data-model';
 
 /** Builds only the fields editable by the Managers tab, using the current stored participant as the base. */
@@ -50,12 +50,12 @@ async function managerIdentity(tx: admin.firestore.Transaction, edit: NonNullabl
     lastName: edit.lastName.trim(), email: normalizeIdentityEmail(edit.email) };
 }
 
-/** Requires a coach role on the stored attendee for a new Panel Chair grant, preserving legacy assignments. */
-export function validatePanelChairGrant(next: Attendee, previous?: Attendee): void {
-  if (next.roles.includes('RefereeCoachLeader') && !previous?.roles?.includes('RefereeCoachLeader') &&
+/** Requires a coach role on the stored attendee for new coach-dependent management grants, preserving legacy assignments. */
+export function validateCoachDependentGrants(next: Attendee, previous?: Attendee): void {
+  if (next.roles.some(role => requiresRefereeCoach(role) && !previous?.roles?.includes(role)) &&
     !(previous?.roles?.some(isRefereeCoach) && next.roles.some(isRefereeCoach))) {
     throw new HttpsError('failed-precondition',
-      'Assign this attendee a referee coach role in this tournament before selecting Panel Chair.');
+      'Assign this attendee a referee coach role in this tournament before granting this management role.');
   }
 }
 

@@ -3,7 +3,7 @@ import { CallableRequest, HttpsError, onCall } from 'firebase-functions/v2/https
 import { Attendee, Tournament, duplicateTimeslotIds } from '../persistent-data-model';
 import { verifiedIdentity } from '../identity/authorization';
 import { prepareAttendee, prepareIndexMutation, resolvePersonLink } from '../attendee/mutations';
-import { validatePanelChairGrant } from '../attendee/manager-assignment';
+import { validateCoachDependentGrants } from '../attendee/manager-assignment';
 
 /** Atomic tournament bootstrap payload and response. */
 export interface CreateTournamentRequest { tournament: Tournament; attendee: Attendee; }
@@ -25,7 +25,7 @@ export async function createTournamentHandler(request: CallableRequest<CreateTou
       roles: [...new Set([...(request.data.attendee?.roles || []), 'TournamentManager'] as Attendee['roles'])],
       person: { ...request.data.attendee?.person, email: identity.email } as Attendee['person'],
     });
-    validatePanelChairGrant(attendee);
+    validateCoachDependentGrants(attendee);
     await resolvePersonLink(tx, attendee);
     if (!attendee.person?.personId) throw new HttpsError('failed-precondition', 'Complete account registration first.');
     const owner = await tx.get(db.collection('person').doc(attendee.person.personId));

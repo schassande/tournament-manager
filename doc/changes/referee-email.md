@@ -4,7 +4,7 @@ Last updated: 2026-10-30
 
 ## Objective
 
-Allow tournament managers to display and edit referee email addresses directly from the `tournament-referees` page, and make it visible when an email is linked to an application account.
+Allow tournament managers and Panel Chairs to display and edit referee email addresses directly from the `tournament-referees` page, and make it visible when an email is linked to an application account.
 
 ## Scope
 
@@ -40,7 +40,7 @@ Allow tournament managers to display and edit referee email addresses directly f
 - Editing an attendee email must resolve the matching `personId` through the existing email-to-person index. If no matching person exists, the `personId` is cleared; otherwise it is updated to the matching person ID.
 - Email persistence shall be debounced by one second: each keystroke updates only transient page state, and the attendee is saved only after one second without further typing.
 - The final email value is trimmed and converted to lowercase before the attendee is saved and indexed.
-- Existing authorization rules for editing attendee cells remain unchanged.
+- A Panel Chair can edit a referee's email and linked account. When that referee also holds duties beyond playing or refereeing, changing the email or linked account requires tournament management rights.
 
 ## User interface and workflow
 
@@ -206,6 +206,7 @@ The complete implementation must also scan the actual Firestore collection defin
 - The request must include the tournament ID, source attendee ID, retained attendee ID, and a collision/merge confirmation token or equivalent server-verifiable intent.
 - The backend must re-read both attendees, re-check the normalized email collision, verify tournament scope and caller permissions, validate all references, and execute the migration atomically or resumably.
 - The merge callable is authorized only for an indexed attendee of the competition whose roles include `TournamentManager` or one of the referee-coach roles (`Coach`, `CoachReferee`, `PlayerCoach`, or `PlayerCoachReferee`). Platform-admin access alone is not sufficient for this operation.
+- A Panel Chair who has only `RefereeCoachLeader` sees a collision message directing them to a tournament manager when an email change would require a merge.
 - Ordinary attendee saves must continue rejecting duplicate normalized emails without mutating either attendee.
 - The merge callable must reject a merge if both records have the referee role or if both records have the referee-coach role, even when called directly outside the page flow.
 - Reference migration must use explicit field-scoped queries and update only documents containing the exact source attendee ID in a modeled reference field. Recursive replacement of arbitrary string values and substring replacement in document IDs are prohibited.

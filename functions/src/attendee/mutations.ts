@@ -2,18 +2,19 @@ import * as admin from 'firebase-admin';
 import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { Attendee, attendeeIndexId, attendeeRoleFlags, attendeeRoles, colAttendeeIndex,
   identityKeyComponent, ManagerAssignment, normalizeIdentityEmail, requiresDrawDesigner } from '../persistent-data-model';
-import { authorizeManager, requireDocumentId, verifiedIdentity } from '../identity/authorization';
-import { applyManagerAssignment, updateManagerMetadata, validateDrawRoles, validatePanelChairGrant } from './manager-assignment';
+import { authorizeTournamentMutation, requireDocumentId, verifiedIdentity } from '../identity/authorization';
+import { isCoachRosterEdit, isRefereeRosterEdit } from './referee-roster';
+import { applyManagerAssignment, updateManagerMetadata, validateDrawRoles, validateCoachDependentGrants } from './manager-assignment';
 
 /** The existing full-document save and the scoped Managers tab command share one transactional endpoint. */
 export type SaveAttendeeRequest = { attendee: Attendee } | { manager: ManagerAssignment };
 /** Request identifying an attendee to delete. */
 export interface DeleteAttendeeRequest { id: string; }
 
-/** Validates the attendee contract and derives fields that confer privileges. */
-export function prepareAttendee(input: Attendee): Attendee {
+/** Validates the attendee contract and derives role flags. Scoped manager edits may retain roles read from storage. */
+export function prepareAttendee(input: Attendee, retainedRoles: readonly string[] = []): Attendee {
   if (!input || typeof input !== 'object' || !Array.isArray(input.roles)
-    || input.roles.some(role => !attendeeRoles.includes(role))) {
+    || input.roles.some(role => !attendeeRoles.includes(role) && !retainedRoles.includes(role))) {
     throw new HttpsError('invalid-argument', 'Valid attendee roles are required.');
   }
   requireDocumentId(input.tournamentId);
@@ -111,14 +112,15 @@ export async function saveAttendeeHandler(request: CallableRequest<SaveAttendeeR
     if (previous && previous.tournamentId !== tournamentId) {
       throw new HttpsError('permission-denied', 'An attendee cannot change tournaments.');
     }
-    const tournament = await authorizeManager(tx, identity, tournamentId);
+    const tournament = await authorizeTournamentMutation(tx, identity, tournamentId,
+      () => !!prepared && (isRefereeRosterEdit(previous, prepared) || isCoachRosterEdit(previous, prepared)));
     const input = command ? await applyManagerAssignment(tx, command, ref.id, previous) : prepared!;
     if (command?.edit && !tournament.enablesModules?.includes('DRAW_DESIGNER')) {
       input.roles.push(...(previous?.roles ?? []).filter(requiresDrawDesigner));
     }
-    const attendee = prepareAttendee({ ...input, id: ref.id });
+    const attendee = prepareAttendee({ ...input, id: ref.id }, command ? previous?.roles : undefined);
     validateDrawRoles(tournament, attendee, previous);
-    validatePanelChairGrant(attendee, previous);
+    validateCoachDependentGrants(attendee, previous);
     await resolvePersonLink(tx, attendee, previous);
     if (command?.edit && !input.person?.personId && attendee.person?.personId) {
       throw new HttpsError('already-exists', 'This email belongs to an account. Select it from the search results.');
@@ -140,7 +142,8 @@ export async function deleteAttendeeHandler(request: CallableRequest<DeleteAtten
     const ref = db.collection('attendee').doc(request.data.id);
     const old = (await tx.get(ref)).data() as Attendee | undefined;
     if (!old) return;
-    await authorizeManager(tx, identity, old.tournamentId);
+    await authorizeTournamentMutation(tx, identity, old.tournamentId,
+      () => isRefereeRosterEdit(old) || isCoachRosterEdit(old));
     const removed = { ...old, id: ref.id, roles: [], person: undefined };
     const writeIndex = await prepareIndexMutation(tx, removed, old);
     await updateManagerMetadata(tx, identity.email, removed, old);

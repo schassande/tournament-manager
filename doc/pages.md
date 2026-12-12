@@ -2,11 +2,13 @@
 
 ## Onglet Managers du tournoi
 
+Les cases « Referee manager », « Referee upgrade manager » et « Referee ranking manager » permettent d’attribuer séparément ou de cumuler la gestion des arbitres, des promotions et du classement. Chaque rôle sélectionné apparaît sur la carte du participant.
+
 Dans la configuration d’un tournoi, la recherche par prénom, nom, nom court ou email réunit les comptes disponibles et les participants de ce tournoi. Un compte déjà participant apparaît une seule fois. Sélectionner un participant permet de lui attribuer des rôles sur sa fiche existante. « Create manager » sert à inscrire une personne sans compte avec son prénom, son nom et son email.
 
 Chaque gestionnaire a une carte, avec un badge par rôle visible sous son email. À la création d’un participant, « Tournament manager » est coché par défaut et peut être décoché. Pour un participant existant, la fiche reprend ses rôles enregistrés. Son identité est modifiable s’il est sans compte.
 
-Cocher « Tournament manager » conserve les autres rôles cochés. « Games manager » et « Result manager » restent enregistrés et sont masqués tant que Draw Designer est désactivé. Pour attribuer « Panel Chair », le participant doit déjà être coach d’arbitres dans ce tournoi (`CoachReferee` ou `Coach`). Sinon, la case est désactivée et un avertissement explique le prérequis.
+Cocher « Tournament manager » conserve les autres rôles cochés. « Games manager » et « Result manager » restent enregistrés et sont masqués tant que Draw Designer est désactivé. Pour attribuer « Panel Chair », « Referee upgrade manager » ou « Referee ranking manager », le participant doit déjà être coach d’arbitres dans ce tournoi (`CoachReferee` ou `Coach`). Sinon, la case est désactivée et un avertissement explique le prérequis.
 
 La corbeille ouvre une confirmation. Le bouton « Remove », de sévérité `danger`, retire tous les rôles de gestion. Le participant conserve ses autres rôles et ses affectations. Un gestionnaire de tournoi conserve son propre accès et le tournoi garde toujours au moins un gestionnaire.
 
@@ -200,6 +202,8 @@ Comportements notables :
 
 Composant : `TournamentRefereeComponent`
 
+Le menu **Referee → Referees** donne accès à la liste, même vide. Un participant dont le seul rôle dans le tournoi est `RefereeCoachLeader` peut ajouter, modifier et retirer des arbitres. La page charge le tournoi indiqué dans l’URL. Retirer un arbitre qui est aussi joueur ou coach conserve sa participation à ces titres.
+
 Protection :
 
 - `AuthGuard`
@@ -226,13 +230,15 @@ Fonctionnalites principales :
 
 Comportements notables :
 
-- active ou desactive le mode `allowPlayerReferees` du tournoi
+- l’activation du mode `allowPlayerReferees` et sa désactivation sont réservées aux gestionnaires du tournoi et aux administrateurs de la plateforme
 - si ce mode est coupe, propose de supprimer les player referees existants
 - les modifications de disponibilite sont sauvegardees a la fermeture de la popup
 
 ## `/tournament/:tournamentId/coach`
 
 Composant : `TournamentRefereeCoachComponent`
+
+Le menu **Referee → Coaches** permet à un participant dont le seul rôle est `RefereeCoachLeader` d’ajouter, de modifier et de retirer les coaches du tournoi indiqué dans l’URL. Le chargement initialise les valeurs d’affichage en mémoire. Le retrait conserve les autres participations, y compris celles de joueur et d’arbitre dans un rôle combiné.
 
 Les modifications inline du prénom, du nom et du nom court sont enregistrées après 500 ms sans
 nouvelle frappe, avec un délai indépendant par coach. Quitter le champ ou la page déclenche

@@ -75,8 +75,8 @@ All these callables require verified Firebase email. Supplied UID/email or role 
 |---|---|---|---|
 | `createPerson` | `{ person: Person }` | `Person` | Verified self-registration only. Creates Person/email index transactionally, then links all matching attendees. |
 | `deletePerson` | `{ personId: string, deleteAccount: true }` | empty | Owner or platform admin. Deletes Authentication, Person, and account email index; preserves attendees and tournament indexes. |
-| `saveAttendee` | `{ attendee: Attendee }` or `{ manager: ManagerAssignment }` | `Attendee` | Indexed manager or platform admin. Creates or updates the attendee, derives flags, and maintains its email index and the tournament manager metadata in one transaction. |
-| `deleteAttendee` | `{ id: string }` | empty | Indexed manager or platform admin. Deletes attendee and only its owned index entry. |
+| `saveAttendee` | `{ attendee: Attendee }` or `{ manager: ManagerAssignment }` | `Attendee` | Indexed manager or platform admin. An indexed Panel Chair can use the attendee form for referee and coach roster edits. The transaction derives role flags and maintains the email index and manager metadata. |
+| `deleteAttendee` | `{ id: string }` | empty | Indexed manager or platform admin. An indexed Panel Chair can delete a referee or coach whose removal leaves no other participation. Deletes the attendee and its owned index entry. |
 | `createTournament` | `{ tournament: Tournament, attendee: Attendee }` | `{ tournament, attendee }` | Verified creator with an existing profile. Allocates IDs and creates tournament, first manager, and index atomically. |
 | `deleteTournament` | `{ tournamentId: string }` | `{ deletedDocuments: number }` | Current manager/admin on every attempt. Deletes related collections, attendees/index, then tournament. |
 
@@ -84,7 +84,9 @@ All these callables require verified Firebase email. Supplied UID/email or role 
 
 `ManagerAssignment` carries `tournamentId` and `edit`. Supply `attendeeId` and the displayed `lastChange` to edit an existing participant. The server reports `aborted` for a stale revision. An edit contains the selected management `roles`, first name, last name, email and optional `personId`. For linked identities the server reads the Person profile. Manual entry rejects an existing account email. Setting `edit` to `null` removes all management assignments from the specified participant while preserving their other roles. Self-revocation and removal of the last tournament manager fail with `failed-precondition`.
 
-Both `saveAttendee` request shapes reject a new Panel Chair grant with `failed-precondition` unless the attendee already holds `CoachReferee` or `Coach` in the tournament and retains a qualifying role in the save. The tournament creation callable applies the same check to the initial attendee.
+Both `saveAttendee` request shapes reject a new Panel Chair, Referee upgrade manager or Referee ranking manager grant with `failed-precondition` unless the attendee already holds `CoachReferee` or `Coach` in the tournament and retains a qualifying role in the save. The tournament creation callable applies the same check to the initial attendee.
+
+The manager command accepts `RefereeManager`, `RefereeUpgradeManager` and `RefereeRankManager` individually or together. It preserves unrelated roles from the stored attendee, including older role identifiers.
 
 `createPerson` and `deleteTournament` have 540-second timeouts, matched by the frontend. Registration retries reuse the newly created account and repeat the filtered linking operation.
 

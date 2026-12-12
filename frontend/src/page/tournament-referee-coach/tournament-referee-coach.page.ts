@@ -1,11 +1,13 @@
-import { Component, DestroyRef, effect, inject, signal } from '@angular/core';
-import { firstValueFrom, forkJoin, map, mergeMap, Observable, of, take } from 'rxjs';
+import { ActivatedRoute } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { firstValueFrom, map, switchMap, take } from 'rxjs';
 import { ConfirmationService } from 'primeng/api';
 import { AbstractTournamentPage } from '../../component/tournament-abstract.page';
 import { AttendeeService } from '../../service/attendee.service';
 import { PersonService } from '../../service/person.service';
 import { RegionService } from '../../service/region.service';
-import { Attendee, attendeeCoachRoles, normalizeIdentityEmail, Person, RefereeBadgeSystem, RefereeCoach, RefereeCoachBadgeSystem } from '@tournament-manager/persistent-data-model';
+import { Attendee, attendeeCoachRoles, normalizeIdentityEmail, rolesWithoutCoach, Tournament, Person, RefereeBadgeSystem, RefereeCoach, RefereeCoachBadgeSystem } from '@tournament-manager/persistent-data-model';
 import { TournamentRefereeCoachEditComponent } from '../../component/tournament-referee-coach-edit.component';
 import { ButtonModule } from 'primeng/button';
 import { TableModule } from 'primeng/table';
@@ -174,6 +176,8 @@ export class TournamentRefereeCoachComponent  extends AbstractTournamentPage {
   private readonly emailDrafts = new WeakMap<RefereeCoach, string>();
   private readonly emailSaveTimers = new WeakMap<RefereeCoach, ReturnType<typeof setTimeout>>();
 
+  override tournament = signal<Tournament | null>(null);
+
   constructor() {
     super();
     inject(DestroyRef).onDestroy(() => {
@@ -181,46 +185,46 @@ export class TournamentRefereeCoachComponent  extends AbstractTournamentPage {
         this.flushAttendeeSave(coach);
       }
     });
-    effect(() => {
-      this.tournament();
-      if (this.tournament()) {
-        this.loadRefereeCoaches();
-      }
+    inject(ActivatedRoute).paramMap.pipe(
+      switchMap(params => {
+        this.tournament.set(null);
+        this.refereeCoaches.set([]);
+        return this.tournamentService.byId(params.get('tournamentId')!).pipe(take(1));
+      }),
+      takeUntilDestroyed(),
+    ).subscribe(tournament => {
+      if (!tournament) return;
+      this.tournament.set(tournament);
+      this.tournamentService.setCurrentTournament(tournament);
+      this.loadRefereeCoaches();
     });
   }
+
+  /** Loads coach rows and supplies display defaults locally. */
   loadRefereeCoaches() {
-    //find attendees having isReferee = true
-    this.attendeeService.findTournamentRefereeCoaches(this.tournament()!.id).pipe(
-      map((attendees) => { // convert attendees to referees
-        const refereeCoaches: RefereeCoach[] = attendees.map((attendee: Attendee) => { 
-          let changed = false;
-          if (!attendee.refereeCoach) {
-            attendee.refereeCoach = { badge: 0, badgeSystem: 5, fontColor: 'black', backgroundColor: 'white'};
-            changed = true;
-          }
-          if (!attendee.refereeCoach.upgrade) {
-            attendee.refereeCoach.upgrade = { badge: 0, badgeSystem: 5};
-            changed = true;
-          }
-          if (changed) {
-            this.attendeeService.save(attendee).subscribe();
-          }
-          return { attendee }; 
-        });
-        this.sortReferees(refereeCoaches);
-        this.refereeCoaches.set([...refereeCoaches]);
-        this.showEmails = refereeCoaches.some((coach) =>
-          Boolean(coach.attendee.person?.email?.trim() && coach.attendee.person?.personId));
-      }),
-    ).subscribe()
+    const tournamentId = this.tournament()!.id;
+    this.attendeeService.findTournamentRefereeCoaches(tournamentId).subscribe(attendees => {
+      if (this.tournament()?.id !== tournamentId) return;
+      const coaches = attendees.map(attendee => {
+        attendee.person ??= { firstName: '', lastName: '', shortName: '',
+          regionId: this.tournament()!.regionId, countryId: this.tournament()!.countryId };
+        attendee.refereeCoach ??= { badge: 0, badgeSystem: 5, fontColor: 'black', backgroundColor: 'white' };
+        attendee.refereeCoach.upgrade ??= { badge: 0, badgeSystem: 5 };
+        return { attendee };
+      });
+      this.sortReferees(coaches);
+      this.refereeCoaches.set(coaches);
+      this.showEmails = coaches.some(({ attendee }) => Boolean(attendee.person?.email?.trim() && attendee.person.personId));
+    });
   }
 
   private sortReferees(refereeCoaches: RefereeCoach[]) {
-    refereeCoaches.sort((r1,r2) => r1.attendee.person!.lastName.localeCompare(r2.attendee.person!.lastName));
+    refereeCoaches.sort((r1,r2) => (r1.attendee.person?.lastName ?? '').localeCompare(r2.attendee.person?.lastName ?? ''));
   }
 
   async addRefereeCoach() {
     const rc = await this.createRefereeCoach()
+    if (rc.attendee.tournamentId !== this.tournament()?.id) return;
     this.refereeCoaches.update((refereeCoaches) => {
       return [...refereeCoaches, rc ];
     });
@@ -262,25 +266,16 @@ export class TournamentRefereeCoachComponent  extends AbstractTournamentPage {
   }
   /** Cancels pending identity edits and removes each coach or their coach role. */
   protected async removeRefereeCoach(...refereeCoachesToremove: RefereeCoach[]) {
-    refereeCoachesToremove.forEach(coach => this.cancelAttendeeSave(coach));
-      // remove the referee from the list
-      const refereeCoaches = this.refereeCoaches().filter((r1) =>  
-        refereeCoachesToremove.filter(r2 => r1.attendee.id !== r2.attendee.id).length > 0 );
-      this.refereeCoaches.set(refereeCoaches);
-
-    // Delete the attendee or the RefereCoach role of each referee
     await Promise.all(refereeCoachesToremove.map(async coach => {
-      if (coach.attendee.id && this.attendeeService.isOnlyRefereeCoach(coach.attendee)) {
-        // remove the attendee from the database
-          await this.attendeeService.delete(coach.attendee.id);
-        // Note: Use less person will be removed by daily job
+      this.cancelAttendeeSave(coach);
+      clearTimeout(this.emailSaveTimers.get(coach));
+      const roles = rolesWithoutCoach(coach.attendee.roles ?? []);
+      if (roles.length) {
+        await firstValueFrom(this.attendeeService.save({ ...coach.attendee, roles, isRefereeCoach: false }));
       } else {
-        // remove the role and save the change in the database
-        coach.attendee.isRefereeCoach = false;
-        coach.attendee.roles = coach.attendee.roles.filter(r => r !== 'Coach');
-        await this.attendeeService.save(coach.attendee);
+        await this.attendeeService.delete(coach.attendee.id);
       }
-        //TODO remove the referee coach from the allocation, upgrades, ranking ...
+      this.refereeCoaches.update(rows => rows.filter(row => row.attendee.id !== coach.attendee.id));
     }));
   }
   async editRefereeCoach(coach: RefereeCoach) {
@@ -320,8 +315,8 @@ export class TournamentRefereeCoachComponent  extends AbstractTournamentPage {
     this.cancelAttendeeSave(coach);
     this.autoComputeShortName(coach.attendee);
     // Legacy coaches may have only the boolean flag; the server derives it from roles.
-    if (!coach.attendee.roles.some(role => attendeeCoachRoles.includes(role))) {
-      coach.attendee.roles = [...coach.attendee.roles, 'Coach'];
+    if (!coach.attendee.roles?.some(role => attendeeCoachRoles.includes(role))) {
+      coach.attendee.roles = [...(coach.attendee.roles ?? []), 'Coach'];
     }
     // Save a snapshot so a late response cannot replace newer typing.
     this.attendeeService.save(structuredClone(coach.attendee)).subscribe();

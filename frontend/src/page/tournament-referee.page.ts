@@ -1,9 +1,13 @@
 import { ListboxModule } from 'primeng/listbox';
 import { RegionService } from '../service/region.service';
-import { Gender, normalizeIdentityEmail, Referee, RefereeBadgeSystem, RefereeCategory, Team, TeamDivision} from '@tournament-manager/persistent-data-model';
-import { Component, effect, inject, signal } from '@angular/core';
-import { firstValueFrom, forkJoin, last, map, mergeMap, Observable, of, take, tap } from 'rxjs';
-import { Attendee, Person } from '@tournament-manager/persistent-data-model';
+import {
+  Attendee, attendeeCoachRoles, Gender, isReferee, normalizeIdentityEmail, Referee, RefereeBadgeSystem,
+  RefereeCategory, refereeRosterRoles, rolesWithoutReferee, Team, TeamDivision, Tournament,
+} from '@tournament-manager/persistent-data-model';
+import { Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
+import { catchError, firstValueFrom, forkJoin, map, of, switchMap, take } from 'rxjs';
 import { AttendeeService } from '../service/attendee.service';
 import { PersonService } from '../service/person.service';
 import { AbstractTournamentPage } from '../component/tournament-abstract.page';
@@ -19,7 +23,7 @@ import { TournamentRefereeEditComponent } from '../component/tournament-referee-
 import { CheckboxModule } from 'primeng/checkbox';
 import { SelectModule } from 'primeng/select';
 import { IconFieldModule } from 'primeng/iconfield';
-import { ref } from 'firebase/storage';
+import { PDrawTypeService } from '../service/draw/pdrawtype.service';
 import { RefereeService } from '../service/referee.service';
 import { UserService } from '../service/user.service';
 
@@ -29,7 +33,8 @@ import { UserService } from '../service/user.service';
   @if (tournament() && referees()) {
     <div class="referee-toolbar">
       <div class="referee-toggle-group">
-        <p-toggleswitch [(ngModel)]="tournament()!.allowPlayerReferees" (onChange)="onAllowPlayerRefereesChanged()" class="pr-toggle-switch"></p-toggleswitch>
+        <p-toggleswitch [(ngModel)]="tournament()!.allowPlayerReferees" [disabled]="!canConfigureTournament()"
+          (onChange)="onAllowPlayerRefereesChanged()" class="pr-toggle-switch"></p-toggleswitch>
         <label for="name">Do you use Player Referees?</label>
       </div>
       <div class="referee-toggle-group">
@@ -173,7 +178,7 @@ import { UserService } from '../service/user.service';
               } @else {
                 <p-cellEditor>
                   <ng-template #input>
-                    <input pInputText type="number" [(ngModel)]="referee!.attendee!.referee!.upgrade!.badge" style="width: 2rem;"
+                    <input pInputText type="number" [ngModel]="referee.attendee.referee.upgrade?.badge ?? 0" style="width: 2rem;"
                       (paste)="onPaste($event, ri, 'UB')"  (ngModelChange)="upgradeChanged(referee, $event)"
                       min="0" max="{{referee!.attendee!.referee!.upgrade?.badgeSystem || referee!.attendee!.referee!.badgeSystem}}"/>
                   </ng-template>
@@ -210,7 +215,7 @@ import { UserService } from '../service/user.service';
             </td>
             @if (showEmails) {
               <td [pEditableColumn]="emailValue(referee)" pEditableColumnField="email"
-                [pEditableColumnDisabled]="isCurrentUserEmail(emailValue(referee))" style="text-align: left;">
+                [pEditableColumnDisabled]="identityLocked(referee)" style="text-align: left;">
                 <p-cellEditor>
                   <ng-template #input>
                     <input pInputText type="email" [ngModel]="emailValue(referee)"
@@ -332,6 +337,9 @@ import { UserService } from '../service/user.service';
 
 })
 export class TournamentRefereeComponent extends AbstractTournamentPage {
+  override tournament = signal<Tournament | null>(null);
+  readonly canConfigureTournament = signal(false);
+  private readonly canMerge = signal(false);
 
   attendeeService = inject(AttendeeService);
   personService = inject(PersonService);
@@ -344,71 +352,54 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
   readonly refereeCategories : RefereeCategory[] = ['J', 'O', 'S', 'M'];
   readonly genders: Gender[] = ['M', 'F'];
   referees = signal<Referee[]>([]);
-  teams = signal<Team[]>([]);
+  teams = signal<TeamDivision[]>([]);
   showEmails = false;
   private readonly emailDrafts = new WeakMap<Referee, string>();
   private readonly emailSaveTimers = new WeakMap<Referee, ReturnType<typeof setTimeout>>();
 
   constructor() {
     super();
-    effect(() => {
-      if (this.tournament()) {
-        this.loadTeams();
-        this.loadReferees();
-      }
-    });
-  }
-
-  private loadTeams() {
-    // load the teams for the tournament
-    this.teams.update(() => {
-      const teams: TeamDivision[] = [];
-      this.tournament()!.divisions.forEach((division) => {
-        if (division.teams) {
-          division.teams.forEach((team) => {
-            const td: TeamDivision = { ...team, divisionShortName: division.shortName };
-            teams.push(td);
-          });
-        }
-      });
-      return teams
-    });
-  }
-
-  private loadReferees() {
-    //find attendees having isReferee = true
-    this.attendeeService.findTournamentReferees(this.tournament()!.id).pipe(
-      map((attendees) => { 
-        // convert attendees to referees
-        const referees: Referee[] = attendees.map((attendee: Attendee) => {
-          return { attendee, isPR: attendee.isReferee && attendee.isPlayer };
+    const adminStatus = inject(PDrawTypeService);
+    inject(ActivatedRoute).paramMap.pipe(
+      switchMap(params => {
+        const id = params.get('tournamentId')!;
+        this.tournament.set(null);
+        return forkJoin({
+          tournament: this.tournamentService.byId(id).pipe(take(1)),
+          attendees: this.attendeeService.loadRosterAttendees(id),
+          admin: adminStatus.platformAdminStatus().pipe(catchError(() => of({ isPlatformAdmin: false }))),
         });
-        // complete the referee attributes when it is player referee
-        referees.forEach(referee => {
-          this.emailDrafts.set(referee, referee.attendee.person?.email ?? '');
-          if (referee.attendee.player && referee.attendee.player.teamId) {
-            //console.log('loading: teamId=', referee.attendee.player.teamId, 'for referee', referee);
-            // fetch the team for the referee
-            this.tournament()?.divisions.forEach((division) => {
-              if (division.teams) {
-                division.teams.forEach((team) => {
-                  if (team.id === referee.attendee.player!.teamId) {
-                    referee.team = team;
-                    const t:any = referee.team;
-                    t.division = division;
-                    // console.log('Team found:', team);
-                  }
-                });
-              }
-            });
-          }
-        });
-        this.sortReferees(referees);
-        this.referees.set(referees);
-        this.showEmails = referees.some((referee) =>
-          Boolean(referee.attendee.person?.email?.trim() && referee.attendee.person?.personId));
       }),
-    ).subscribe()
+      takeUntilDestroyed(),
+    ).subscribe(({ tournament, attendees, admin }) => {
+      if (!tournament) return;
+      const email = normalizeIdentityEmail(this.userService.currentUser$()?.email ?? '');
+      const actor = attendees.find(row => email && normalizeIdentityEmail(row.person?.email ?? '') === email);
+      const roles = actor?.roles ?? [];
+      const manager = roles.includes('TournamentManager');
+      this.canConfigureTournament.set(manager || admin.isPlatformAdmin);
+      this.canMerge.set(manager || roles.some(role => attendeeCoachRoles.includes(role)));
+      this.tournament.set(tournament);
+      this.tournamentService.setCurrentTournament(tournament);
+      this.loadReferees(tournament, attendees.filter(row => row.isReferee));
+    });
+  }
+
+  /** Builds roster rows with team data from the tournament identified by the route. */
+  private loadReferees(tournament: Tournament, attendees: Attendee[]): void {
+    const teams = tournament.divisions.flatMap(division => (division.teams ?? []).map(team => ({
+      ...team, divisionName: division.name, divisionShortName: division.shortName,
+    })));
+    this.teams.set(teams);
+    const referees = attendees.map(attendee => {
+      // Older roster rows may have the query flags but lack an explicit referee role or badge.
+      attendee.roles = refereeRosterRoles(attendee);
+      attendee.referee ??= { badge: 0, badgeSystem: tournament.defaultRefereeBadgeSystem ?? 5, category: 'O' };
+      return { attendee, isPR: attendee.isPlayer, team: teams.find(team => team.id === attendee.player?.teamId) };
+    });
+    this.sortReferees(referees);
+    this.referees.set(referees);
+    this.showEmails = referees.some(({ attendee }) => Boolean(attendee.person?.email?.trim() && attendee.person.personId));
   }
 
   private sortReferees(referees: Referee[]) {
@@ -474,20 +465,29 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
     });
   }
 
-  protected onPRChanged(referee: Referee) {
-    if (referee.isPR) {
-      referee.attendee.isPlayer = true;
-      if (!referee.attendee.player) {
-        referee.attendee.player = { teamId: '' };
-      }
-    } else {
-      referee.attendee.isPlayer = false;
-      delete referee.attendee.player
-    }
+  /** Persists a change between full-time and player referee participation. */
+  protected onPRChanged(referee: Referee): void {
+    this.setRefereeParticipation(referee);
     this.attendeeChanged(referee);
+  }
+
+  /** Keeps stored roles consistent with the player-referee selector used by the table and dialog. */
+  private setRefereeParticipation(referee: Referee): void {
+    const attendee = referee.attendee;
+    if (attendee.isPlayer === referee.isPR && attendee.roles.some(isReferee)) return;
+    const otherRoles = rolesWithoutReferee(attendee.roles).filter(role => role !== 'Player');
+    attendee.roles = [...otherRoles, 'Referee'];
+    if (referee.isPR) {
+      attendee.roles.push('PlayerReferee', 'Player');
+      attendee.player ??= { teamId: '' };
+    } else {
+      delete attendee.player;
+    }
+    attendee.isPlayer = referee.isPR;
   }
   protected addReferee(team: Team|undefined = undefined) {
     this.createReferee(team).then(referee => {
+      if (referee.attendee.tournamentId !== this.tournament()?.id) return;
       this.referees.update((referees) => {
         return [...referees,  referee];
       });
@@ -557,27 +557,17 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
   /**
    * Removes the selected referee roles, deleting attendees that have no other role.
    */
-  async removeReferee(...refereesToremove: Referee[]) {
-    // remove the referee from the list
-    const referees = this.referees().filter((referee) =>
-      !refereesToremove.some(refereeToRemove => referee.attendee.id === refereeToRemove.attendee.id)
-    );
-    this.referees.set([...referees]);
-
-    // Delete the attendee or the Refere role of each referee
-    await Promise.all(refereesToremove.map(async referee => {
-      if (referee.attendee.id) {
-        if (this.attendeeService.isOnlyReferee(referee.attendee)) {
-          // remove the attendee from the database
-          await this.attendeeService.delete(referee.attendee.id);
-        } else {
-          // remove the role and save the change in the database
-          referee.attendee.isReferee = false;
-          referee.attendee.roles = referee.attendee.roles.filter(r => r !== 'Referee');
-          await this.attendeeService.save(referee.attendee);
-        }
-        //TODO remove the referee from the allocation, upgrades, ranking ...
-      } // else the attendee is not saved yet, so we just remove it from the list
+  async removeReferee(...refereesToRemove: Referee[]): Promise<void> {
+    await Promise.all(refereesToRemove.map(async referee => {
+      clearTimeout(this.emailSaveTimers.get(referee));
+      const { attendee } = referee;
+      const roles = rolesWithoutReferee(attendee.roles);
+      if (roles.length) {
+        await firstValueFrom(this.attendeeService.save({ ...attendee, roles, isReferee: false }));
+      } else {
+        await this.attendeeService.delete(attendee.id);
+      }
+      this.referees.update(rows => rows.filter(row => row.attendee.id !== attendee.id));
     }));
   }
 
@@ -622,6 +612,7 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
       modal: true,
       inputValues: {
         referee,
+        identityLocked: this.identityLocked(referee),
         teams: this.teams(),
         tournament: this.tournament()
       }
@@ -632,7 +623,7 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
         if (idx >= 0) {
           // replace element in the list
           referees.splice(idx, 1, referee);
-          this.attendeeChanged(referee); // Async save
+          this.onPRChanged(referee);
           return [...referees];
         } else {
           // return the same array because no change
@@ -722,6 +713,7 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
         // => become a full time referee
         referees[refereeIdx].isPR = false;
         referees[refereeIdx].team = undefined;
+        this.setRefereeParticipation(referees[refereeIdx]);
 
         await this.pasteOnExistingAttendee(referees[refereeIdx].attendee, pastedData);
       }
@@ -918,7 +910,7 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
     email = email.trim().toLowerCase();
     const tournament = this.tournament();
     const previousEmail = referee.attendee.person?.email ?? '';
-    if (!tournament) return;
+    if (tournament?.id !== referee.attendee.tournamentId) return;
     if (!email) {
       this.persistRefereeEmail(referee, email);
       return;
@@ -940,6 +932,16 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
       }
       const duplicateAttendee = duplicates[0];
       if (duplicateAttendee) {
+        if (!this.canMerge()) {
+          this.emailDrafts.set(referee, previousEmail);
+          this.confirmationService.confirm({
+            header: 'Duplicate attendee email',
+            message: 'Another attendee already uses this email. Ask a tournament manager to merge the records.',
+            acceptLabel: 'OK',
+            rejectVisible: false,
+          });
+          return;
+        }
         this.confirmationService.confirm({
           header: 'Duplicate attendee email',
           message: `This email belongs to ${duplicateAttendee.person?.firstName ?? ''} ${duplicateAttendee.person?.lastName ?? ''} (${duplicateAttendee.roles.join(', ')}). Merge this attendee into the current one?`,
@@ -1014,6 +1016,12 @@ export class TournamentRefereeComponent extends AbstractTournamentPage {
     }).length;
     return Math.round((linked / fullTime.length) * 100);
   }
+  /** Protects account ownership when a panel chair edits a referee with other tournament duties. */
+  identityLocked(referee: Referee): boolean {
+    return this.isCurrentUserEmail(referee.attendee.person?.email ?? '') || (!this.canConfigureTournament()
+      && rolesWithoutReferee(referee.attendee.roles).some(role => role !== 'Player'));
+  }
+
   /** Returns whether an email belongs to the currently authenticated user. */
   isCurrentUserEmail(email: string): boolean {
     const currentEmail = this.userService.currentUser$()?.email;

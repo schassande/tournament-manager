@@ -112,6 +112,30 @@ describe('TournamentManagersComponent', () => {
     expect(service.saveManager).not.toHaveBeenCalled();
   });
 
+  it('lets an organizer select the three referee management roles and displays their badges on one card', async () => {
+    const roles = ['RefereeManager', 'RefereeUpgradeManager', 'RefereeRankManager'] as const;
+    const entry = component.directory().find((item) => item.attendee?.id === unlinked.id)!;
+    component.open(entry);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    for (const role of roles) {
+      const checkbox: HTMLInputElement = fixture.nativeElement.querySelector('#' + role);
+      expect(checkbox.disabled).toBeFalse();
+      checkbox.click();
+      fixture.detectChanges();
+    }
+    service.saveManager.and.resolveTo(participant(unlinked.id, [...unlinked.roles, ...roles]));
+    component.save(component.draft()!);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(service.saveManager.calls.mostRecent().args[0].edit?.roles).toEqual([...roles]);
+    const card = Array.from(fixture.nativeElement.querySelectorAll('.manager-card') as NodeListOf<HTMLButtonElement>)
+      .find((button) => button.textContent?.includes(unlinked.person!.email!))!;
+    expect(Array.from(card.querySelectorAll('p-badge'), (badge) => badge.textContent?.trim())).toEqual([
+      'Referee manager', 'Referee upgrade manager', 'Referee ranking manager',
+    ]);
+  });
+
   it('preselects Tournament manager in both creation paths and shows the Panel Chair prerequisite', async () => {
     const newPerson = component.directory().find((entry) => entry.person?.id === 'new')!;
     for (const entry of [undefined, newPerson]) {
@@ -126,7 +150,7 @@ describe('TournamentManagersComponent', () => {
       await fixture.whenStable();
       expect(component.draft()?.roles).toEqual([]);
       expect(fixture.nativeElement.querySelector('#RefereeCoachLeader').disabled).toBeTrue();
-      expect(fixture.nativeElement.textContent).toContain('before selecting Panel Chair');
+      expect(fixture.nativeElement.querySelectorAll('form p-message').length).toBe(1);
       component.close();
       fixture.detectChanges();
     }
@@ -142,8 +166,11 @@ describe('TournamentManagersComponent', () => {
       fixture.detectChanges();
       const eligible = role === 'Coach' || role === 'CoachReferee';
       expect(fixture.nativeElement.querySelector('#TournamentManager').checked).toBeFalse();
-      expect(fixture.nativeElement.querySelector('#RefereeCoachLeader').disabled).toBe(!eligible);
-      expect(fixture.nativeElement.textContent.includes('before selecting Panel Chair')).toBe(!eligible);
+      for (const id of ['RefereeCoachLeader', 'RefereeUpgradeManager', 'RefereeRankManager']) {
+        expect(fixture.nativeElement.querySelector('#' + id).disabled).toBe(!eligible);
+        expect(fixture.nativeElement.querySelector(`label[for="${id}"]`).textContent.includes('*')).toBe(!eligible);
+      }
+      expect(fixture.nativeElement.querySelectorAll('form p-message').length).toBe(eligible ? 0 : 1);
     }
   });
 });
