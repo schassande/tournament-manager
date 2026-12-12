@@ -1,0 +1,27 @@
+.home-logo-container {
+  text-align: center;
+}
+
+.home-logo {
+  height: 300px;
+  width: auto;
+}
+
+.home-content {
+  margin: 1rem auto;
+  max-width: 600px;
+}
+
+.home-content p {
+  margin: 0 5px;
+}
+
+.public-tournaments,
+.help {
+  margin: 2rem auto;
+  max-width: 1000px;
+}
+
+.help {
+  text-align: center;
+}

@@ -20,10 +20,12 @@
         <strong>{{ data.fullTimeRefereeCount }}</strong>
         <span>Full-time referees</span>
       </article>
-      <article>
-        <strong>{{ data.playerRefereeCount }}</strong>
-        <span> Player referees ({{ data.playerRefereePercentage | number: '1.0-1' }}%) </span>
-      </article>
+      @if (data.playerRefereeCount > 0) {
+        <article>
+          <strong>{{ data.playerRefereeCount }}</strong>
+          <span>Player referees ({{ data.playerRefereePercentage | number: '1.0-1' }}%)</span>
+        </article>
+      }
       <article>
         <strong>{{ data.tournament.fields.length }}</strong>
         <span>Fields</span>

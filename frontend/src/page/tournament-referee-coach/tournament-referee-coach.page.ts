@@ -36,15 +36,15 @@ import { UserService } from '../../service/user.service';
     <p-table [value]="refereeCoaches()" stripedRows showGridlines [size]="'small'" tableLayout="fixed">
       <ng-template #header>
           <tr class="tableRowTitle">
-            <th style="width:30%">First name</th>
-            <th style="width:30%">Last Name</th>
+            <th style="width:20%">First name</th>
+            <th style="width:20%">Last Name</th>
             <th style="width:10%">Short Name</th>
-            <th style="width:10%">Level</th>
-            <th style="width:10%">Upgrade to</th>
+            <th style="width:7%">Level</th>
+            <th style="width:7%">Upgrade to</th>
             @if (showEmails) {
               <th style="width:20%; text-align: left">Email</th>
             }
-            <th style="width:10%">Action</th>
+            <th style="width:7%">Action</th>
           </tr>
       </ng-template>
       <ng-template #body let-coach let-ri="rowIndex">

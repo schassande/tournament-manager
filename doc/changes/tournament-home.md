@@ -33,9 +33,10 @@ The page must display, read-only:
 - The tournament name in the site toolbar, the venue and city above the indicators when available, and each day's date and start and end times in Daily schedule.
 - Every division and the team names belonging to that division.
 - The number of fields, the number of fields with video
-- The number of full-time referees and the number of player referees.
+- The number of full-time referees.
 - A referee pyramid grouped by relative badge level and split by gender when at least one referee is registered. With zero referees, the section displays “No referees are registered for this tournament.”
-- Whether player referees are allowed and, when they are allowed, the percentage of player referees among all referees.
+- Whether player referees are allowed.
+- The player-referee card shows their count and their share of all referees only when at least one player referee is registered.
 - The total number of matches, the number of matches with an allocation, and the number of matches still to allocate.
 
 ### Authenticated action area
@@ -87,7 +88,7 @@ The following calculation rules are proposed from the current data model and mus
 - Division/team display: use `tournament.divisions` and each division's `teams` array.
 - Total matches: count all `Game` documents belonging to the tournament.
 - Allocated and remaining matches: use the current `TournamentRefereeAllocation`, resolve its selected fragments, and aggregate their persisted `nbGamesAllocated` and `nbGamesToAllocate` counters; do not recalculate these values from `GameAttendeeAllocation`.
-- Player-referee percentage: player referees divided by all referees, multiplied by 100; display `0%` when the denominator is zero.
+- Player-referee percentage: divide the number of player referees by the total number of referees and multiply by 100.
 - Persisted allocation counters: add `nbGamesAllocated` and `nbGamesToAllocate` to `FragmentRefereeAllocation`; both are fragment-level, new fragments initialize them to `0`, and the home page must read them without recomputing them.
 
 ## User interface and workflow

@@ -95,3 +95,11 @@ p-toolbar.top-toolbar {
 .referee-coach-color-picker-overlay {
   z-index: 20000 !important;
 }
+
+.tournament-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  width: min(100%, 610px);
+  margin: 1rem auto;
+}

@@ -1,0 +1,26 @@
+@let event = tournament();
+<p-card class="tournament-card">
+  <ng-template #title>
+    <div class="card-heading">
+      <h2 class="app-panel-title">
+        <a [routerLink]="['/tournament', event.id, 'home']" (click)="selectTournament()">{{ event.name }}</a>
+      </h2>
+      <ng-content />
+    </div>
+  </ng-template>
+  <div class="card-details">
+    @if (location(); as place) {
+      <p><i class="pi pi-map-marker" aria-hidden="true"></i>{{ place }}</p>
+    }
+    <p>
+      <i class="pi pi-calendar" aria-hidden="true"></i>
+      {{ dates() }} ({{ event.days.length }} {{ event.days.length === 1 ? 'day' : 'days' }})
+    </p>
+    @if (divisions(); as names) {
+      <p><strong>Divisions</strong> {{ names }}</p>
+    }
+    @if ((event.description || '').trim(); as description) {
+      <p class="card-description">{{ description }}</p>
+    }
+  </div>
+</p-card>

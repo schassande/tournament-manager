@@ -51,7 +51,7 @@ interface DrawerMenuGroup {
       position="left"
       styleClass="main-menu-drawer"
       ariaLabel="Navigation menu"
-      [style]="{ width: '14rem', '--p-drawer-header-padding': '0', '--p-drawer-content-padding': '0.5rem' }"
+      [style]="{ width: '16rem', '--p-drawer-header-padding': '0', '--p-drawer-content-padding': '0.5rem' }"
       [showCloseIcon]="false"
       [closable]="false">
       <div class="drawer-content">

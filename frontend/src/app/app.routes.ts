@@ -10,7 +10,7 @@ export const routes: Routes = [
   },
   {
     path: 'home',
-    loadComponent: () => import('../page/home.page').then((m) => m.HomeComponent),
+    loadComponent: () => import('../page/home/home.page').then((m) => m.HomeComponent),
     data: { title: 'Touch Tournament Manager' },
     pathMatch: 'full',
   },

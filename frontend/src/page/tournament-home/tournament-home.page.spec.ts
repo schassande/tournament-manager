@@ -44,6 +44,40 @@ describe('TournamentHomeComponent toolbar title', () => {
   });
 });
 
+describe('TournamentHomeComponent player-referee indicator', () => {
+  it('shows the count and percentage only when at least one player referee is registered', () => {
+    const tournament = { id: 'cup', days: [], divisions: [], fields: [], timeZone: 'UTC', startDate: 0, endDate: 200 };
+    const data = { tournament, refereeCount: 2, playerRefereeCount: 0, playerRefereePercentage: 0, pyramid: [] };
+    const overview = new Subject<typeof data>();
+    TestBed.configureTestingModule({
+      imports: [TournamentHomeComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { paramMap: convertToParamMap({ tournamentId: 'cup' }) } } },
+        { provide: TournamentHomeService, useValue: { byTournament: () => overview } },
+        { provide: TournamentService, useValue: { byId: () => of(), currentTournament: () => null } },
+        { provide: AttendeeService, useValue: {} },
+        { provide: UserService, useValue: { currentUser$: () => null } },
+      ],
+    });
+    const fixture = TestBed.createComponent(TournamentHomeComponent);
+    const element: HTMLElement = fixture.nativeElement;
+    fixture.detectChanges();
+
+    overview.next(data);
+    fixture.detectChanges();
+    const indicators = element.querySelector<HTMLElement>('.cards')!;
+    expect(indicators.textContent).not.toContain('Player referees');
+
+    overview.next({ ...data, playerRefereeCount: 1, playerRefereePercentage: 50 });
+    fixture.detectChanges();
+    const card = Array.from(indicators.querySelectorAll('article')).find(article =>
+      article.textContent?.includes('Player referees (50%)'),
+    );
+    expect(card?.querySelector('strong')?.textContent).toBe('1');
+  });
+});
+
 describe('TournamentHomeComponent Actions panel', () => {
   for (const refereeCount of [0, 1]) {
     it(`shows eligible coach actions for a tournament with ${refereeCount} registered referees`, () => {

@@ -26,13 +26,6 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
   template: `
     <div class="login-panel">
       <p-card>
-        <ng-template pTemplate="header">
-          <div class="title">
-            <i class="pi pi-lock"></i>
-            <span>Login</span>
-          </div>
-        </ng-template>
-
         <form [formGroup]="form" (ngSubmit)="onSubmit()">
           <div class="form-row">
             <span class="form-label"><label for="email" class="font-medium">Email</label></span>
@@ -122,8 +115,6 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
       max-width: 28rem;
       box-shadow: 0 10px 15px -3px rgba(0,0,0,.1), 0 4px 6px -4px rgba(0,0,0,.1);
     }
-    .title { text-align: center; margin-top: 20px; font-size: 1.5rem;}
-    .title i { margin-right: 10px; font-size: 2rem;  }
     .form-row{ margin-top: 10px; }
     .form-row p-password, .form-row input { width: 250px; }
     .form-label{ width: 100px; display: inline-block; }
@@ -139,6 +130,25 @@ import { ReactiveFormsModule, FormBuilder, Validators } from '@angular/forms';
 
     .text-primary { color: var(--primary-color, #3b82f6); }
     .cursor-pointer { cursor: pointer; }
+
+    @media (width < 600px) {
+      .login-panel p-card {
+        max-width: none;
+        --p-card-body-padding: 12px;
+      }
+
+      .form-label {
+        display: block;
+        width: auto;
+        margin-bottom: 4px;
+      }
+
+      .form-row input,
+      .form-row p-password {
+        box-sizing: border-box;
+        width: 100%;
+      }
+    }
   `],
 })
 export class UserLoginComponent {

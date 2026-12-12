@@ -23,7 +23,7 @@
       <summary>Step {{ step.name }}</summary>
       <div class="step-content">
         <section aria-label="Input teams">
-          <h3 class="section-title">Teams</h3>
+          <h3 class="app-section-title">Teams</h3>
           <table class="section-content games-table">
             <thead>
               <tr>
@@ -46,11 +46,11 @@
 
         @for (group of groups(step); track group.id) {
         <section class="group-section">
-          <h3 class="section-title">Group {{ group.name }}</h3>
+          <h3 class="app-section-title">Group {{ group.name }}</h3>
           <div class="section-content">
             @if (group.type === 'CUP4_RK2') {
               <div class="group-specific-info">
-                <h4>Structure</h4>
+                <h4 class="app-panel-title">Structure</h4>
                 <app-draw-cup4rk2
                   [group]="group"
                   [divisionId]="selectedDivisionId()"
@@ -60,7 +60,7 @@
               </div>
             } @else if (group.type === 'CUP4_RK4') {
               <div class="group-specific-info">
-                <h4>Structure</h4>
+                <h4 class="app-panel-title">Structure</h4>
                 <app-draw-cup4rk4
                   [group]="group"
                   [divisionId]="selectedDivisionId()"
@@ -70,7 +70,7 @@
               </div>
             } @else if (group.type.startsWith('CUP') && group.type.endsWith('_RK4')) {
               <div class="group-specific-info">
-                <h4>Structure</h4>
+                <h4 class="app-panel-title">Structure</h4>
                 <app-draw-cuprk4
                   [group]="group"
                   [divisionId]="selectedDivisionId()"
@@ -80,7 +80,7 @@
               </div>
             } @else if (group.type.startsWith('POOL')) {
               <div class="group-specific-info">
-                <h4>Points</h4>
+                <h4 class="app-panel-title">Points</h4>
                 <app-draw-pool 
                   [group]="group"
                   [divisionId]="selectedDivisionId()"
@@ -89,7 +89,7 @@
               </div>
             } @else if (group.type.endsWith('_WINS')) {
               <div class="group-specific-info">
-                <h4>Wins information</h4>
+                <h4 class="app-panel-title">Wins information</h4>
                 <app-draw-wins
                   [group]="group"
                   [divisionId]="selectedDivisionId()"
@@ -98,7 +98,7 @@
                   [games]="games()" />
               </div>
             }
-            <h4>Games</h4>
+            <h4 class="app-panel-title">Games</h4>
             <div class="games-table-wrapper">
               <table class="games-table">
                 <thead>

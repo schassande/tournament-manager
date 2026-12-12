@@ -1,0 +1,34 @@
+<div class="home-logo-container">
+  <img src="icons/logo2/touch-tournament-icon-1024.png" alt="Touch Tournament Manager" class="home-logo" />
+</div>
+<div class="home-content">
+  <p>
+    Touch Tournament Manager lets you create and manage tournaments, organize games and fields, manage referees
+    and coaches, and plan and track assignments.
+  </p>
+</div>
+<section class="public-tournaments" aria-labelledby="public-tournaments-title">
+  <h2 id="public-tournaments-title" class="app-section-title">Recent and next Public tournaments</h2>
+  @if (publicTournaments | async; as tournaments) {
+    @if (tournaments.length > 0) {
+      <div class="tournament-cards">
+        @for (tournament of tournaments; track tournament.id) {
+          <app-tournament-card [tournament]="tournament" />
+        }
+      </div>
+    } @else {
+      <p>No tournaments found for the previous, current or next month.</p>
+    }
+  }
+</section>
+<section class="help">
+  <p>You don't find your tournament, try to search <a routerLink="/tournament">here</a></p>
+  @if (currentUser()) {
+    <a routerLink="/tournament/create">Create your tournament</a>
+  } @else {
+    <p>
+      You want to create a tournament, please <a routerLink="/user/login">login</a> or
+      <a routerLink="/user/create">register</a> firstly, then you will be allowed to create a tournament.
+    </p>
+  }
+</section>

@@ -1,21 +1,18 @@
-import { AsyncPipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
-import { FormsModule, NgForm } from '@angular/forms';
+import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { ConfirmationService } from 'primeng/api';
+import { ConfirmationService, FilterService } from 'primeng/api';
 import { ButtonModule } from 'primeng/button';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { DialogModule } from 'primeng/dialog';
-import { IconFieldModule } from 'primeng/iconfield';
-import { InputIconModule } from 'primeng/inputicon';
 import { InputTextModule } from 'primeng/inputtext';
+import { PaginatorModule } from 'primeng/paginator';
 import { ProgressBarModule } from 'primeng/progressbar';
 import { SelectModule } from 'primeng/select';
-import { Table, TableModule } from 'primeng/table';
-import { ToggleSwitchModule } from 'primeng/toggleswitch';
-import { map, Observable, Subscription } from 'rxjs';
-import { Country, Region, Tournament } from '@tournament-manager/persistent-data-model';
+import { map, Subscription, tap } from 'rxjs';
+import { Tournament } from '@tournament-manager/persistent-data-model';
+import { TournamentCardComponent } from '../../component/tournament-card/tournament-card.component';
 import { AttendeeService } from '../../service/attendee.service';
 import { DateService } from '../../service/date.service';
 import { RegionService } from '../../service/region.service';
@@ -23,10 +20,15 @@ import { TournamentDeletionProgress, TournamentDeletionService } from '../../ser
 import { TournamentService } from '../../service/tournament.service';
 import { UserService } from '../../service/user.service';
 
-/** Lists public tournaments and exposes management actions for eligible rows. */
+/** Period of a tournament relative to the local calendar day. */
+type TournamentPeriod = 'past' | 'current' | 'future';
+
+/** Lists public tournament cards and exposes management actions to their managers. */
 @Component({
-  imports: [AsyncPipe, ButtonModule, ConfirmDialogModule, DialogModule, FormsModule, IconFieldModule, InputIconModule,
-    InputTextModule, ProgressBarModule, SelectModule, TableModule, ToggleSwitchModule],
+  imports: [
+    ButtonModule, ConfirmDialogModule, DialogModule, InputTextModule, PaginatorModule,
+    ProgressBarModule, ReactiveFormsModule, SelectModule, TournamentCardComponent,
+  ],
   templateUrl: './tournament-list.page.html',
   styleUrl: './tournament-list.page.css',
 })
@@ -43,7 +45,11 @@ export class TournamentListComponent {
     { label: 'Next',    value: 'future'  }
   ];
   readonly STORAGE_KEY = 'tournament-list.filters';
+  protected readonly pageSize = 20;
+  protected readonly filtersExpanded = signal(true);
 
+  private readonly formBuilder = inject(FormBuilder);
+  private readonly filterService = inject(FilterService);
   private tournamentService = inject(TournamentService);
   private confirmationService = inject(ConfirmationService);
   private router = inject(Router);
@@ -57,68 +63,46 @@ export class TournamentListComponent {
     stream: ({ params: email }) => this.attendeeService.watchManagedTournamentIds(email),
   });
 
-  selectedTournament: Tournament|undefined = undefined;
   protected readonly regions = computed(() => this.regionService.countriesLoaded() ? this.regionService.regions : []);
   protected readonly countries = computed(() => this.regionService.countriesLoaded() ? this.regionService.countries : []);
-  filters: any = {};
+  protected readonly filters = this.formBuilder.group({
+    name: this.formBuilder.nonNullable.control(''),
+    region: this.formBuilder.control<string | null>(null),
+    country: this.formBuilder.control<string | null>(null),
+    duration: this.formBuilder.control<number | null>(null),
+    period: this.formBuilder.control<TournamentPeriod | null>(null),
+  });
+  private readonly criteria = toSignal(this.filters.valueChanges.pipe(
+    map(() => this.filters.getRawValue()),
+    tap(value => localStorage.setItem(this.STORAGE_KEY, JSON.stringify(value))),
+  ), { initialValue: this.filters.getRawValue() });
+  protected readonly tournaments = toSignal(this.tournamentService.all());
+  protected readonly filteredTournaments = computed(() => {
+    const filters = this.criteria();
+    const today = this.dateService.to00h00(this.dateService.dateToEpoch(new Date()));
+    const tomorrow = this.dateService.addDay(today, 1);
+    const descending = filters.period === 'past' || filters.period === 'current';
+    // Sort a filtered copy so pagination always follows the order of the entire result.
+    return (this.tournaments() ?? []).filter(tournament => {
+      const days = tournament.days.length;
+      return this.filterService.filters['contains'](tournament.name, filters.name)
+        && (!filters.region || tournament.regionId === filters.region)
+        && (!filters.country || tournament.countryId === filters.country)
+        && (!filters.duration || (filters.duration === 1 ? days === 1 : days > 1))
+        && (!filters.period || this.periodOf(tournament, today, tomorrow) === filters.period);
+    }).sort((a, b) => descending ? b.startDate - a.startDate : a.startDate - b.startDate);
+  });
+  protected readonly first = linkedSignal({ source: this.filteredTournaments, computation: () => 0 });
+  protected readonly page = computed(() => this.filteredTournaments().slice(this.first(), this.first() + this.pageSize));
+
   deletionInProgress = false;
   deletionProgress: TournamentDeletionProgress | undefined;
   private deletionSubscription: Subscription | undefined;
-  tournaments: Observable<TournamentView[]> = this.tournamentService.all().pipe(
-    map((tournaments: Tournament[]) => {
-      return tournaments.map((tournament: Tournament) => {
-        const tv: TournamentView = {...tournament,
-          startDateStr: this.dateService.toDateStr(tournament.startDate, 'YYYY/MM/DD'),
-          endDateStr: this.dateService.toDateStr(tournament.endDate, 'YYYY/MM/DD'),
-          region: this.regionService.regionById(tournament.regionId),
-          country: this.regionService.countryById(tournament.countryId)
-        };
-        tv.nbDay = tv.days.length;
-        return tv;
-      });
-    })
-  );
-
-  /** Applies the free-text filter to the requested table field. */
-  applyFilter(table: Table, value: string | undefined, field: string) {
-    table.filter(value, field, 'contains');
-  }
-
-  /** Applies or clears the duration filter. */
-  applyNbDayFilter(table: Table, value: number | null) {
-    if (value === 1) {
-      table.filter(1, 'nbDay', 'equals');
-    } else if (value === 2) {
-      table.filter(1, 'nbDay', 'greaterThan');
-    } else {
-      table.filter(null, 'nbDay', 'equals');
-    }
-  }
-
-  /** Filters by local calendar day, including both the first and last day in Current. */
-  applyDateFilter(table: Table, period: 'past' | 'current' | 'future' | null): void {
-    const today = this.dateService.to00h00(this.dateService.dateToEpoch(new Date()));
-    const tomorrow = this.dateService.addDay(today, 1);
-    // Current overlaps today: it starts before tomorrow and ends on or after today's midnight.
-    const startCutoff = period === 'current' || period === 'future' ? tomorrow : null;
-    const endCutoff = period === 'current' || period === 'past' ? today : null;
-    table.filter(startCutoff, 'startDate', period === 'future' ? 'gte' : 'lt');
-    table.filter(endCutoff, 'endDate', period === 'past' ? 'lt' : 'gte');
-  }
-
-  /** Stores the filters emitted by the PrimeNG table. */
-  onFilterChange(event: any) {
-    this.filters = event ?? {};
-    console.log('onFilterChange: ', this.filters);
-    localStorage.setItem(this.STORAGE_KEY, JSON.stringify(this.filters));
-  }
 
   /** Resets both the visible and stored filters. */
-  clear(table: Table, form: NgForm) {
-    form.resetForm();
-    this.filters = {};
+  clear() {
+    this.filters.reset();
     localStorage.removeItem(this.STORAGE_KEY);
-    table.clear();
   }
 
   /** Opens tournament creation. */
@@ -126,30 +110,19 @@ export class TournamentListComponent {
     this.router.navigate(['/tournament/create']);
   }
 
-  /** Opens the public home page for the selected tournament. */
-  onTournamentSelected() {
-    if (this.selectedTournament) {
-      // console.debug('Selected tournament: ', this.selectedTournament);
-      this.tournamentService.setCurrentTournament(this.selectedTournament);
-      this.router.navigate([`/tournament/${this.selectedTournament.id}/home`]);
-    }
-  }
-
-  /** Checks the live membership for this row, including while a deletion is awaiting confirmation. */
+  /** Checks live membership, including while a deletion is awaiting confirmation. */
   protected canManage(tournament: Tournament): boolean {
     return this.managedTournamentIds.hasValue() && this.managedTournamentIds.value().has(tournament.id);
   }
 
   /** Opens the editor for a tournament managed by the connected user. */
-  editTournament(tournament: Tournament, $event: MouseEvent) {
-    $event.stopPropagation(); // Prevent row selection
+  editTournament(tournament: Tournament) {
     if (!this.canManage(tournament)) return;
     this.router.navigate(['/tournament', tournament.id, 'edit']);
   }
 
   /** Confirms deletion and rechecks the manager role before starting it. */
-  removeTournament(tournament: Tournament, $event: MouseEvent) {
-    $event.stopPropagation(); // Prevent row selection
+  removeTournament(tournament: Tournament) {
     if (!this.canManage(tournament)) return;
     console.debug('Remove tournament: ', tournament);
     this.confirmationService.confirm({
@@ -191,12 +164,10 @@ export class TournamentListComponent {
       },
     });
   }
-}
-
-/** Tournament enriched with dates and location labels for the list. */
-export interface TournamentView extends Tournament {
-  startDateStr: string;
-  endDateStr: string;
-  region: Region|undefined;
-  country: Country|undefined;
+  /** Classifies a tournament using both persisted dates and inclusive local calendar days. */
+  private periodOf(tournament: Tournament, today: number, tomorrow: number): TournamentPeriod {
+    if (tournament.endDate < today) return 'past';
+    if (tournament.startDate >= tomorrow) return 'future';
+    return 'current';
+  }
 }

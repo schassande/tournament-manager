@@ -3,26 +3,79 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  width: 100%;
+  padding: 0.75rem;
+  background-color: var(--p-content-background);
+  border-bottom: 1px solid var(--p-content-border-color);
 }
 .filter-field {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
 }
+.filter-options {
+  display: contents;
+}
+.filter-toggle {
+  display: none;
+}
 .new-tournament-button {
   margin-left: auto;
+}
+@media (width < 600px) {
+  .tournament-list-caption {
+    display: grid;
+    grid-template-columns: auto 1fr;
+  }
+  .filter-search,
+  .filter-options {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .filter-search input {
+    flex: 1;
+    min-width: 0;
+  }
+  .filter-toggle {
+    display: inline-flex;
+    flex: 0 0 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+  }
+  .filter-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem;
+  }
+  .filters-collapsed .filter-options,
+  .filters-collapsed #clear-tournament-filters {
+    display: none;
+  }
+  .new-tournament-button {
+    grid-column: 2;
+  }
+  .filter-options .filter-field {
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+  }
+}
+.card-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
 }
 .action {
   border: 0;
   background: transparent;
   font-size: 1.2rem;
-  margin-right: 10px;
+  width: 2rem;
+  height: 2rem;
   cursor: pointer;
 }
 .action-edit {
-  color: blue;
+  color: var(--heading-navy);
 }
 .action-remove {
-  color: red;
+  color: var(--p-red-700);
 }

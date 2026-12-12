@@ -13,7 +13,9 @@ Le layout commun contient :
 
 Le style « Tableau de compétition » est défini dans `frontend/src/styles.css`. Le bandeau affiche le titre de la route en capitales blanches sur fond marine, avec un filet orange. Sur la page d’accueil d’un tournoi, le bandeau affiche « Tournament home » pendant le chargement, puis le nom du tournoi dès que le résumé public est disponible. La police Barlow Condensed Bold est servie par l’application.
 
-Les pages Home, Tournament home et Draw Designer utilisent `app-section-title` pour leurs titres de section, en capitales marine sur fond turquoise pâle. La classe `app-section-bar` prolonge le fond derrière un bouton adjacent, comme « Add step ». Les titres de panneau, comme « Actions » et « Step 1 », utilisent `app-panel-title` et un court soulignement orange. Sur Tournament home, le lieu et la ville figurent au-dessus des indicateurs lorsqu’ils sont renseignés. Les dates et horaires des journées figurent dans « Daily schedule ».
+Les pages Home, Tournament home, Draw Designer et Manage scores utilisent `app-section-title` pour leurs titres de section, en capitales marine sur fond turquoise pâle. La classe `app-section-bar` prolonge le fond derrière un bouton adjacent, comme « Add step ». Les titres de panneau, comme « Actions » et « Step 1 », utilisent `app-panel-title` et un court soulignement orange. Sur Tournament home, le lieu et la ville figurent au-dessus des indicateurs lorsqu’ils sont renseignés. Les dates et horaires des journées figurent dans « Daily schedule ».
+
+Dans chaque étape de Draw View, « Teams » et les noms de groupe sont des titres de section (`h3`, `app-section-title`). À l’intérieur d’un groupe, « Structure », « Points », « Wins information » et « Games » utilisent le niveau inférieur (`h4`, `app-panel-title`).
 
 Le contenu des pages normales et leur bandeau superieur (fond, icone du menu et titre) sont centres dans une zone responsive de 1200 px maximum. Les pages `/tournament/:tournamentId/draw-planning`, `/tournament/:tournamentId/referee-planning` et `/tournament/:tournamentId/allocation/:tournamentAllocationId/fragment/:fragmentAllocationId` sont larges : leur contenu et leur bandeau peuvent utiliser toute la largeur disponible. Les autres routes, y compris `/tournament/:tournamentId/game` et `/tournament/:tournamentId/allocation`, sont normales. Les tables conservent leur defilement interne.
 
@@ -52,13 +54,16 @@ Etat actuel :
 - describes the main tournament, game, field, referee, coach and assignment management features
 - invites the user to log in via a link to `/user/login`
 - lists public tournaments whose start date falls in the previous, current or next calendar month, with links to their tournament home pages
-- displays one tournament per row, with the date first, followed by the name, country and city; missing values are displayed as empty
+- utilise la même carte cliquable que la liste des tournois (`/tournament`), sur une seule colonne centrée. Chaque carte affiche le nom du tournoi, le lieu (région, pays, ville selon les données disponibles), la date ou la plage de dates et le nombre de jours. Les divisions et la description apparaissent lorsqu’elles sont renseignées. Les actions de gestion restent sur la liste des tournois.
 - retrieves only the matching date range from Firestore instead of loading the full tournament collection
 - sert de point d'entree et de redirection implicite
 
 ## `/user/login`
 
 Composant : `UserLoginComponent`
+
+Le bandeau du site affiche le titre « Login ». La carte de connexion commence directement par le champ « Email ».
+Sous 600 px de largeur, les libellés passent au-dessus des champs « Email » et « Password ». Les deux champs occupent la largeur disponible avec une marge de 12 px de chaque côté.
 
 Fonction :
 
@@ -97,20 +102,21 @@ Composant : `TournamentListComponent`
 
 Fonction :
 
-- le nom du tournoi figure en première colonne. La colonne « Dates » affiche une seule date pour un tournoi d’un jour et « début → fin » pour un tournoi de plusieurs jours.
+- chaque tournoi occupe une carte centrée de 600 px de large au maximum, avec une marge de 5 px à gauche et à droite. Les cartes sont espacées et affichées sur une seule colonne. Le nom du tournoi sert de titre et de lien vers son accueil.
+- la carte affiche la région, le pays et, si elle est renseignée, la ville, séparés par « / ». Une seule date apparaît pour un tournoi d’un jour et « début → fin » pour un tournoi de plusieurs jours, avec le nombre de jours entre parenthèses. Les divisions sont indiquées par leurs noms courts, suivies de la description si elle est renseignée.
 - la barre de filtrage regroupe la recherche par nom et les sélecteurs de région, de pays, de durée et de période. Les sélecteurs « Region » et « Country » permettent de choisir une région et un pays et de combiner les deux critères. Le bouton « Clear » réinitialise tous les filtres.
+- sous 600 px, la recherche par nom, la loupe et le bouton de filtrage occupent la première ligne. Les deux lignes suivantes, visibles par défaut, regroupent « Region » et « Country », puis « Duration » et « When ». Le bouton de filtrage les replie ou les déplie en conservant les critères actifs. « Clear » apparaît à gauche uniquement lorsque ces deux lignes sont dépliées. « New Tournament » reste à droite de la dernière ligne.
 - selection d'un tournoi courant
 - création d’un tournoi via le bouton « New Tournament »
-- la colonne « Action » est masquée pour les visiteurs déconnectés. Une fois connecté, l’utilisateur voit les boutons de modification et de suppression uniquement sur les lignes des tournois où son participant porte le rôle `TournamentManager`. La cellule reste vide pour les autres tournois.
-- le bandeau de pagination n'est affiche que lorsque la liste filtree contient plus d'une page
+- les icônes de modification et de suppression figurent en haut à droite des cartes des tournois pour lesquels l’utilisateur connecté porte le rôle `TournamentManager`.
+- le tri par date de début est décroissant pour « Past » et « Current », croissant pour « All » et « Next ». La pagination s’applique après le tri, à partir de 21 résultats, à raison de 20 cartes par page.
 
 Comportements notables :
 
 - charge tous les tournois depuis Firestore
-- le filtre « When » s’applique en mémoire dans le navigateur, selon le même fuseau local que la colonne « Dates ». « Past » regroupe les tournois terminés avant aujourd’hui, « Current » ceux dont les dates de début et de fin encadrent aujourd’hui (bornes incluses), et « Next » ceux qui commencent après aujourd’hui. « All » retire le critère de période et conserve les autres filtres.
-- affiche les noms de région et de pays centrés dans leurs colonnes
+- le filtre « When » s’applique en mémoire dans le navigateur, selon le même fuseau local que les dates affichées sur les cartes. « Past » regroupe les tournois terminés avant aujourd’hui, « Current » ceux dont les dates de début et de fin encadrent aujourd’hui (bornes incluses), et « Next » ceux qui commencent après aujourd’hui. « All » retire le critère de période et conserve les autres filtres.
 - sauvegarde les filtres dans `localStorage`
-- clique sur une ligne : ouvre la home du tournoi
+- cliquer sur une carte sélectionne le tournoi et ouvre son accueil
 - un tournoi nouvellement cree ou modifie devient automatiquement le tournoi courant apres une sauvegarde reussie
 - la suppression d'un tournoi supprime aussi, par requete `tournamentId`, ses attendees, matchs, affectations, allocations d'arbitrage, statistiques, votes d'upgrade, classements individuels et de panel (`coach-referees-ranking`, `tournament-referee-ranking`) et snapshots `fit-data`
 - une barre de progression modale reste affichee jusqu'a la fin de la suppression

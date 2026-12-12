@@ -1,93 +1,69 @@
-<div>
-  @let ts = tournaments | async;
-  @if(ts) {
-    <p-table #dt1 [value]="ts"
-      [tableStyle]="{ 'min-width': '50rem' }" size="small"
-      [paginator]="(dt1.filteredValue ?? ts).length > 20" [rows]="20" showGridlines stripedRows
-      selectionMode="single" [(selection)]="selectedTournament"
-      (onRowSelect)="onTournamentSelected()"
-      [globalFilterFields]="['name', 'regionId', 'countryId', 'startDateStr', 'endDateStr', 'nbDay']"
-      [filters]="filters"
-      (onFilter)="onFilterChange($event.filters)">
+@if (tournaments()) {
+  <form [formGroup]="filters" class="tournament-list-caption" [class.filters-collapsed]="!filtersExpanded()"
+    aria-label="Tournament filters">
+    <span class="filter-field filter-search">
+      <input pInputText type="text" formControlName="name" placeholder="Search by name" aria-label="Search by name" />
+      <i class="pi pi-search" aria-hidden="true"></i>
+      <button pButton type="button" class="filter-toggle" aria-label="Additional filters"
+        aria-controls="tournament-filter-options clear-tournament-filters" [attr.aria-expanded]="filtersExpanded()"
+        (click)="filtersExpanded.set(!filtersExpanded())">
+        <i class="pi pi-filter" aria-hidden="true"></i>
+      </button>
+    </span>
+    <div id="tournament-filter-options" class="filter-options">
+      <span class="filter-field">
+        <label for="region-filter">Region</label>
+        <p-select inputId="region-filter" formControlName="region" [options]="regions()" optionLabel="name"
+          optionValue="id" placeholder="All" [showClear]="true" />
+      </span>
+      <span class="filter-field">
+        <label for="country-filter">Country</label>
+        <p-select inputId="country-filter" formControlName="country" [options]="countries()" optionLabel="name"
+          optionValue="id" placeholder="All" [showClear]="true" />
+      </span>
+      <span class="filter-field">
+        <label for="duration-filter">Duration</label>
+        <p-select inputId="duration-filter" formControlName="duration" [options]="nbDayOptions" placeholder="All"
+          optionLabel="label" optionValue="value" />
+      </span>
+      <span class="filter-field">
+        <label for="period-filter">When</label>
+        <p-select inputId="period-filter" formControlName="period" [options]="dateOptions" placeholder="All"
+          optionLabel="label" optionValue="value" />
+      </span>
+    </div>
+    <p-button id="clear-tournament-filters" label="Clear" [outlined]="true" icon="pi pi-filter-slash"
+      (onClick)="clear()" />
+    <p-button class="new-tournament-button" label="New Tournament" (onClick)="createTournament()" />
+  </form>
 
-      <ng-template #caption>
-        <form #filterForm="ngForm" class="tournament-list-caption">
-          <span class="filter-field">
-            <input pInputText #nameInput type="text" name="name" ngModel placeholder="Search by name"
-              aria-label="Search by name" (input)="applyFilter(dt1, nameInput.value, 'name')" />
-            <i class="pi pi-search" aria-hidden="true"></i>
-          </span>
-          <span class="filter-field">
-            <label for="region-filter">Region</label>
-            <p-select inputId="region-filter" name="region" ngModel [options]="regions()" optionLabel="name"
-              optionValue="id" placeholder="All" [showClear]="true"
-              (onChange)="dt1.filter($event.value, 'regionId', 'equals')" />
-          </span>
-          <span class="filter-field">
-            <label for="country-filter">Country</label>
-            <p-select inputId="country-filter" name="country" ngModel [options]="countries()" optionLabel="name"
-              optionValue="id" placeholder="All" [showClear]="true"
-              (onChange)="dt1.filter($event.value, 'countryId', 'equals')" />
-          </span>
-          <span class="filter-field">
-            <label for="duration-filter">Duration</label>
-            <p-select inputId="duration-filter" name="duration" ngModel [options]="nbDayOptions" placeholder="All"
-              optionLabel="label" optionValue="value" (onChange)="applyNbDayFilter(dt1, $event.value)" />
-          </span>
-          <span class="filter-field">
-            <label for="period-filter">When</label>
-            <p-select inputId="period-filter" name="period" ngModel [options]="dateOptions" placeholder="All"
-              optionLabel="label" optionValue="value" (onChange)="applyDateFilter(dt1, $event.value)" />
-          </span>
-          <p-button label="Clear" [outlined]="true" icon="pi pi-filter-slash" (onClick)="clear(dt1, filterForm)" />
-          <p-button class="new-tournament-button" label="New Tournament" (click)="createTournament()"/>
-        </form>
-      </ng-template>
-
-      <ng-template #header>
-        <tr>
-          <th style="width:30%; text-align: center;">Name</th>
-          <th pSortableColumn="regionId" style="width:15%; text-align: center;">Region</th>
-          <th pSortableColumn="countryId" style="width:15%; text-align: center;">Country</th>
-          <th style="width:20%; text-align: center;">Dates</th>
-          <th style="width:10%; text-align: center;">Nb Days</th>
-          @if (currentUser()) {
-            <th style="width:10%; text-align: center;">Action</th>
-          }
-        </tr>
-      </ng-template>
-      <ng-template #body let-tournament>
-        <tr [pSelectableRow]="tournament">
-          <td>{{ tournament.name }}</td>
-          <td style="text-align: center;">{{ tournament.region?.name }}</td>
-          <td style="text-align: center;">{{ tournament.country?.name }}</td>
-          <td style="text-align: center;">{{ tournament.startDateStr }}
-            @if (tournament.days.length > 1) {
-              → {{ tournament.endDateStr }}
-            }
-          </td>
-          <td style="text-align: center;">{{ tournament.days.length }}</td>
-          @if (currentUser()) {
-            <td style="text-align: center;" (keydown)="$event.stopPropagation()">
-              @if (canManage(tournament)) {
-                <button type="button" class="pi pi-cog action action-edit" aria-label="Edit tournament"
-                  title="Edit tournament" (click)="editTournament(tournament, $event)"></button>
-                <button type="button" class="pi pi-trash action action-remove" aria-label="Remove tournament"
-                  title="Remove this tournament" (click)="removeTournament(tournament, $event)"></button>
-              }
-            </td>
-          }
-        </tr>
-      </ng-template>
-    </p-table>
-  }
-  <p-confirmdialog />
-  <p-dialog header="Deleting tournament" [(visible)]="deletionInProgress" [modal]="true"
-    [closable]="false" [closeOnEscape]="false" [style]="{ width: '30rem' }">
-    @if (deletionProgress; as progress) {
-      <p>Deleting {{ progress.collection }}...</p>
-      <p-progressbar [value]="progress.percentage" [showValue]="true" />
-      <p>{{ progress.deletedDocuments }} / {{ progress.totalDocuments }} documents</p>
+  <div class="tournament-cards">
+    @for (tournament of page(); track tournament.id) {
+      <app-tournament-card [tournament]="tournament">
+        @if (canManage(tournament)) {
+          <div class="card-actions">
+            <button type="button" class="pi pi-cog action action-edit" aria-label="Edit tournament"
+              title="Edit tournament" (click)="editTournament(tournament)"></button>
+            <button type="button" class="pi pi-trash action action-remove" aria-label="Remove tournament"
+              title="Remove this tournament" (click)="removeTournament(tournament)"></button>
+          </div>
+        }
+      </app-tournament-card>
+    } @empty {
+      <p>No tournaments found.</p>
     }
-  </p-dialog>
-</div>
+  </div>
+  @if (filteredTournaments().length > pageSize) {
+    <p-paginator [first]="first()" [rows]="pageSize" [totalRecords]="filteredTournaments().length"
+      (onPageChange)="first.set($event.first ?? 0)" />
+  }
+}
+<p-confirmdialog />
+<p-dialog header="Deleting tournament" [(visible)]="deletionInProgress" [modal]="true"
+  [closable]="false" [closeOnEscape]="false" [style]="{ width: '30rem' }">
+  @if (deletionProgress; as progress) {
+    <p>Deleting {{ progress.collection }}...</p>
+    <p-progressbar [value]="progress.percentage" [showValue]="true" />
+    <p>{{ progress.deletedDocuments }} / {{ progress.totalDocuments }} documents</p>
+  }
+</p-dialog>
