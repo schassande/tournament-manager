@@ -104,6 +104,12 @@ service cloud.firestore {
       return indexedCoach(attendeeId, tournamentId);
     }
 
+    function isRankingManager(attendeeId, tournamentId) {
+      return indexedCoach(attendeeId, tournamentId)
+        && get(/databases/$(database)/documents/attendee/$(attendeeId)).data.roles
+          .hasAny(['TournamentManager', 'RefereeCoachLeader', 'RefereeRankManager']);
+    }
+
     function rankingEnabled(tournamentId) {
       return 'RANKING' in get(/databases/$(database)/documents/tournament/$(tournamentId)).data.enablesModules;
     }
@@ -118,7 +124,7 @@ service cloud.firestore {
         && data.lastChange is number
         && data.name is string && data.name.matches('.*[^\\s].*')
         && data.tournamentId is string && data.updatedByCoachAttendeeId is string
-        && isRankingCoach(data.updatedByCoachAttendeeId, data.tournamentId)
+        && isRankingManager(data.updatedByCoachAttendeeId, data.tournamentId)
         && rankingEnabled(data.tournamentId)
         && data.status == 'CONFIGURE'
         && data.selectedRefereeAttendeeIds == [] && data.selectedCoachAttendeeIds == []
@@ -151,7 +157,7 @@ service cloud.firestore {
         && next.diff(old).affectedKeys().hasOnly(['name', 'nbRefereesToRank', 'selectedRefereeAttendeeIds',
           'panelResultState', 'updatedByCoachAttendeeId', 'lastChange'])
         && next.lastChange is number
-        && isRankingCoach(next.updatedByCoachAttendeeId, old.tournamentId) && rankingEnabled(old.tournamentId)
+        && isRankingManager(next.updatedByCoachAttendeeId, old.tournamentId) && rankingEnabled(old.tournamentId)
         && next.name is string && next.name.matches('.*[^\\s].*')
         && next.nbRefereesToRank is int && next.nbRefereesToRank > 0 && next.nbRefereesToRank <= 9007199254740991
         && next.selectedRefereeAttendeeIds is list
@@ -162,7 +168,7 @@ service cloud.firestore {
           || (selectionChanged && next.panelResultState == (old.panelResultState == 'NOT_COMPUTED' ? 'NOT_COMPUTED' : 'STALE')));
     }
 
-    // Configuration remains available to every tournament coach, independently of panel membership.
+    // Panel membership is independent of permission to manage the ranking.
     function validRankingCoachChange() {
       let old = resource.data;
       let next = request.resource.data;
@@ -172,14 +178,14 @@ service cloud.firestore {
         && next.diff(old).affectedKeys().hasOnly(['selectedCoachAttendeeIds', 'voteMajority',
           'panelResultState', 'updatedByCoachAttendeeId', 'lastChange'])
         && next.lastChange is number
-        && isRankingCoach(next.updatedByCoachAttendeeId, old.tournamentId) && rankingEnabled(old.tournamentId)
+        && isRankingManager(next.updatedByCoachAttendeeId, old.tournamentId) && rankingEnabled(old.tournamentId)
         && next.selectedCoachAttendeeIds is list
         && next.selectedCoachAttendeeIds.toSet().size() == next.selectedCoachAttendeeIds.size()
         && next.voteMajority is int && next.voteMajority > 0 && next.voteMajority <= 9007199254740991
         && next.panelResultState == (changed && old.panelResultState != 'NOT_COMPUTED' ? 'STALE' : old.panelResultState);
     }
 
-    // Compute is a direct result-only save available to every tournament coach in PANEL_RANKING.
+    // Compute saves only the panel result during PANEL_RANKING.
     function validPanelComputation() {
       let old = resource.data;
       let next = request.resource.data;
@@ -187,7 +193,7 @@ service cloud.firestore {
       return old.status == 'PANEL_RANKING'
         && next.diff(old).affectedKeys().hasOnly(['panelRefereesRanking', 'panelResultState',
           'updatedByCoachAttendeeId', 'lastChange'])
-        && isRankingCoach(next.updatedByCoachAttendeeId, old.tournamentId) && rankingEnabled(old.tournamentId)
+        && isRankingManager(next.updatedByCoachAttendeeId, old.tournamentId) && rankingEnabled(old.tournamentId)
         && next.lastChange is number && next.panelResultState == 'CURRENT'
         && panel is map && panel.keys().hasAll(['rankingLastChange', 'rankedRefereeAttendeeIds', 'stats'])
         && panel.keys().hasOnly(['rankingLastChange', 'rankedRefereeAttendeeIds', 'stats'])

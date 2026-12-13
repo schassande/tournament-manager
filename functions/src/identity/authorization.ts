@@ -51,9 +51,9 @@ export async function authorizeManager(tx: admin.firestore.Transaction, identity
   return authorizeTournamentMutation(tx, identity, tournamentId);
 }
 
-/** Allows a verified panel chair to perform a validated referee roster edit in their own tournament. */
+/** Authorizes tournament managers and admins, or an indexed attendee whose roles permit the requested roster edit. */
 export async function authorizeTournamentMutation(tx: admin.firestore.Transaction, identity: Identity,
-  tournamentId: string, isRefereeEdit?: () => boolean): Promise<Tournament> {
+  tournamentId: string, canEditRoster?: (roles: Attendee['roles']) => boolean): Promise<Tournament> {
   requireDocumentId(tournamentId);
   const db = admin.firestore();
   const tournament = await tx.get(db.collection('tournament').doc(tournamentId));
@@ -61,7 +61,7 @@ export async function authorizeTournamentMutation(tx: admin.firestore.Transactio
   const isAdmin = await platformAdmin(tx, identity);
   const actor = isAdmin ? undefined : await indexedAttendee(tx, identity, tournamentId);
   if (!isAdmin && !actor?.roles.includes('TournamentManager')
-    && !(actor?.roles.includes('RefereeCoachLeader') && isRefereeEdit?.())) {
+    && !(actor && canEditRoster?.(actor.roles))) {
     throw new HttpsError('permission-denied', 'Tournament manager access is required.');
   }
   return tournament.data() as Tournament;

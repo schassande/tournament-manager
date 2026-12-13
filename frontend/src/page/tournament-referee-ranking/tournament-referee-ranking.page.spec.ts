@@ -25,6 +25,7 @@ describe('tournament ranking page shell', () => {
     id: 'coach',
     tournamentId: 't',
     isRefereeCoach: true,
+    roles: ['Coach', 'RefereeRankManager'],
     person: { email: 'coach@example.com' },
   } as Attendee;
   let tournament: Tournament;
@@ -105,7 +106,76 @@ describe('tournament ranking page shell', () => {
     expect(individual.findByRanking).toHaveBeenCalledTimes(1);
   });
 
-  it('computes as a non-panel coach, retains stale output on failure and allows closing an empty saved result', () => {
+  for (const role of ['TournamentManager', 'RefereeCoachLeader', 'RefereeRankManager'] as const) {
+    it(`shows both configuration tabs and all four management actions for a referee coach with ${role}`, () => {
+      attendees.findTournamentRefereeCoaches.and.returnValue(of([{ ...coach, roles: ['Coach', role] }]));
+      const fixture = TestBed.createComponent(TournamentRefereeRankingComponent);
+      fixture.detectChanges();
+      const view: HTMLElement = fixture.nativeElement;
+      expect(Array.from(view.querySelectorAll('[role="tab"]'), tab => tab.textContent?.trim()))
+        .toEqual(['Referees', 'Coaches', 'Coach Ranking', 'Panel']);
+      for (const action of ['Create new ranking', 'Compute', 'Export', 'Delete ranking']) {
+        expect(view.querySelector(`button[aria-label="${action}"]`)).withContext(action).not.toBeNull();
+      }
+    });
+  }
+
+  it('keeps ordinary coaches on permitted tabs and blocks management actions', () => {
+    attendees.findTournamentRefereeCoaches.and.returnValue(of([{ ...coach, roles: ['Coach', 'RefereeManager'] }]));
+    const readyRanking = {
+      ...parent,
+      status: 'PANEL_RANKING' as const,
+      selectedRefereeAttendeeIds: ['full'],
+      selectedCoachAttendeeIds: ['coach'],
+    };
+    const { individual: vote } = prepareIndividualRanking(readyRanking, null, 'coach', 'coach', {
+      rankedRefereeAttendeeIds: ['full'],
+    });
+    rankings.findByTournament.and.returnValue(of([readyRanking]));
+    individual.findByRanking.and.returnValue(of([{ ...vote, locked: true }]));
+    queryParams.next(convertToParamMap({ tab: 'coaches' }));
+    const fixture = TestBed.createComponent(TournamentRefereeRankingComponent);
+    const page = fixture.componentInstance;
+    fixture.detectChanges();
+    const view: HTMLElement = fixture.nativeElement;
+    expect(Array.from(view.querySelectorAll('[role="tab"]'), tab => tab.textContent?.trim()))
+      .toEqual(['Coach Ranking', 'Panel']);
+    expect(view.querySelector('app-ranking-referees, app-ranking-coaches')).toBeNull();
+    for (const action of ['Create new ranking', 'Compute', 'Export', 'Delete ranking']) {
+      expect(view.querySelector(`button[aria-label="${action}"]`)).withContext(action).toBeNull();
+    }
+    for (const tab of ['coaches', 'referees']) {
+      queryParams.next(convertToParamMap({ tab }));
+      expect(page.activeTab()).toBe('me');
+      page.tabSelected(tab);
+    }
+    expect(router.navigate).not.toHaveBeenCalled();
+    queryParams.next(convertToParamMap({ tab: 'panel' }));
+    expect(page.activeTab()).toBe('panel');
+
+    const download = spyOn(TestBed.inject(PanelRankingExportService), 'download');
+    page.openCreate();
+    expect(page.createDialog()).toBeFalse();
+    page.newName.setValue('Finals');
+    page.createRanking();
+    page.saveReferees({ name: 'Renamed' });
+    page.saveCoaches({ voteMajority: 2 });
+    page.requestRemoval(['full']);
+    expect(page.pendingRemoval()).toEqual([]);
+    page.pendingDeletion.set(parent.id);
+    page.confirmDeletion();
+    page.exportPanel();
+    page.computePanel();
+    expect(rankings.createRanking).not.toHaveBeenCalled();
+    expect(rankings.saveReferees).not.toHaveBeenCalled();
+    expect(rankings.saveCoaches).not.toHaveBeenCalled();
+    expect(rankings.removeReferees).not.toHaveBeenCalled();
+    expect(rankings.deleteRanking).not.toHaveBeenCalled();
+    expect(rankings.compute).not.toHaveBeenCalled();
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('computes as a non-panel ranking manager, retains stale output on failure and allows closing an empty saved result', () => {
     const initial = {
       ...parent,
       selectedRefereeAttendeeIds: ['full'],
@@ -292,6 +362,15 @@ describe('tournament ranking page shell', () => {
 
   it('does not grant page access to another authenticated person', () => {
     attendees.findTournamentRefereeCoaches.and.returnValue(of([]));
+    const page = TestBed.createComponent(TournamentRefereeRankingComponent).componentInstance;
+    expect(page.allowed()).toBeFalse();
+    expect(rankings.findByTournament).not.toHaveBeenCalled();
+  });
+
+  it('requires a TournamentManager to also be a referee coach to access the page', () => {
+    attendees.findTournamentRefereeCoaches.and.returnValue(of([{
+      ...coach, roles: ['TournamentManager'], isRefereeCoach: false,
+    }]));
     const page = TestBed.createComponent(TournamentRefereeRankingComponent).componentInstance;
     expect(page.allowed()).toBeFalse();
     expect(rankings.findByTournament).not.toHaveBeenCalled();

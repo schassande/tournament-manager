@@ -1,6 +1,13 @@
 import { PersistentObject } from './persistence';
 import { Attendee } from './tournament';
 
+/** Whether the tournament attendee holds a role that grants ranking management. */
+export function hasRankingManagementRole(attendee: Attendee | null | undefined): boolean {
+  return attendee?.roles?.some(role =>
+    role === 'TournamentManager' || role === 'RefereeCoachLeader' || role === 'RefereeRankManager'
+  ) === true;
+}
+
 /** One individual action: edit the target coach's dense order or change their lock. */
 export type IndividualRankingChanges =
   { rankedRefereeAttendeeIds: string[]; locked?: never } | { locked: boolean; rankedRefereeAttendeeIds?: never };

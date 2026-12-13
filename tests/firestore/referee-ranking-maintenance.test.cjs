@@ -49,11 +49,24 @@ before(async () => {
   batch.set(db.doc('attendee-index/maintenance:maintenance@example.com'), { attendeeId: 'maintainer' });
   batch.set(db.doc('tournament/maintenance'), { enablesModules: ['RANKING'] });
   batch.set(db.doc('person/maintainer'), { email: 'maintenance@example.com' });
-  batch.set(db.doc('attendee/maintainer'), { id: 'maintainer', tournamentId: 'maintenance', roles: ['Coach'], isRefereeCoach: true, person: { email: 'maintenance@example.com' } });
+  batch.set(db.doc('attendee/maintainer'), { id: 'maintainer', tournamentId: 'maintenance', roles: ['Coach', 'RefereeCoachLeader'], isRefereeCoach: true, person: { email: 'maintenance@example.com' } });
   for (const id of ['ma', 'mb', 'mc']) batch.set(db.doc(`attendee/${id}`), { tournamentId: 'maintenance', isReferee: true, roles: ['Referee'] });
   await batch.commit();
 });
 after(async () => { await db.terminate(); await admin.app().delete(); });
+
+test('ordinary coaches can trigger repair but cannot remove referees or delete a ranking', async () => {
+  const { deleteRanking } = require('../../functions/lib/functions/src/referee-ranking/delete-referee-ranking');
+  const email = 'ordinary@example.com';
+  await db.doc(`attendee-index/maintenance:${email}`).set({ attendeeId: 'ordinary' });
+  await db.doc('attendee/ordinary').set({ tournamentId: 'maintenance', roles: ['Coach'], person: { email } });
+  await seed('ordinary-access');
+  const context = request('ordinary-access', ['ma'], email);
+  context.data.actorCoachAttendeeId = 'ordinary';
+  assert.equal((await maintainRanking(context, false)).changed, false);
+  await assert.rejects(maintainRanking(context, true), { code: 'permission-denied' });
+  await assert.rejects(deleteRanking(context), { code: 'permission-denied' });
+});
 
 test('multi-removal commits aligned stats and cleans locked practice records without changing unaffected timestamps', async () => {
   await seed('atomic');

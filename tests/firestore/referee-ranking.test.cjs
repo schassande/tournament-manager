@@ -73,7 +73,7 @@ before(async () => {
   }
   await status(await put('tournament/t', { managerEmails: ['manager@example.com'], enablesModules: ['RANKING'] }), 200);
   await status(await put('person/p', { email: 'coach@example.com' }), 200);
-  await status(await put('attendee/coach', { tournamentId: 't', roles: ['Coach'], isRefereeCoach: true, person: { email: 'coach@example.com' } }), 200);
+  await status(await put('attendee/coach', { tournamentId: 't', roles: ['Coach', 'RefereeRankManager'], isRefereeCoach: true, person: { email: 'coach@example.com' } }), 200);
   await status(await put('attendee/accountless', { tournamentId: 't', roles: ['Coach'], isRefereeCoach: true }), 200);
   await status(await put('person/delegate', { email: 'delegate@example.com' }), 200);
   await status(await put('attendee/delegate', { tournamentId: 't', roles: ['Coach'], isRefereeCoach: true, person: { email: 'delegate@example.com' } }), 200);
@@ -91,8 +91,26 @@ test('both collections allow outsider authenticated reads and deny anonymous rea
   }
 });
 
-test('a real tournament coach can create, using the email index without a Person reference', async () => {
+test('a ranking manager who coaches can create using the email index without a Person reference', async () => {
   await status(await put('tournament-referee-ranking/created', ranking('created'), 'coach@example.com'), 200);
+});
+
+test('management writes require both coaching and a ranking management role on the indexed attendee', async () => {
+  for (const actor of ['delegate', 'manager']) {
+    const email = `${actor}@example.com`;
+    const id = `restricted-${actor}`;
+    const path = `tournament-referee-ranking/${id}`;
+    const config = ranking(id, { updatedByCoachAttendeeId: actor });
+    await status(await put(path, config, email), 403);
+    await status(await put(path, config), 200);
+    await status(await put(path, { ...config, name: 'Renamed' }, email), 403);
+    await status(await put(path, { ...config, voteMajority: 2 }, email), 403);
+    const panel = { ...config, status: 'PANEL_RANKING' };
+    await status(await put(path, panel), 200);
+    await status(await put(path, { ...panel, panelResultState: 'CURRENT', panelRefereesRanking: {
+      ...panel.panelRefereesRanking, rankingLastChange: '2026-09-13T00:00:00.000Z',
+    } }, email), 403);
+  }
 });
 
 test('outsiders and manager-only users cannot impersonate a coach', async () => {
@@ -111,7 +129,7 @@ test('a coach cannot create for a different tournament or when the module is dis
   await status(await put('tournament-referee-ranking/cross', ranking('cross', { tournamentId: 'other' }), 'coach@example.com'), 403);
   await status(await put('tournament/off', { managerEmails: [], enablesModules: [] }), 200);
   await status(await put('attendee-index/off:coach@example.com', { attendeeId: 'off-coach' }), 200);
-  await status(await put('attendee/off-coach', { tournamentId: 'off', roles: ['Coach'], isRefereeCoach: true, person: { email: 'coach@example.com' } }), 200);
+  await status(await put('attendee/off-coach', { tournamentId: 'off', roles: ['Coach', 'RefereeRankManager'], isRefereeCoach: true, person: { email: 'coach@example.com' } }), 200);
   await status(await put('tournament-referee-ranking/off', ranking('off', {
     tournamentId: 'off', updatedByCoachAttendeeId: 'off-coach',
   }), 'coach@example.com'), 403);

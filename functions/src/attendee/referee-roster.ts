@@ -7,6 +7,13 @@ function sameRoles(left: AttendeeRole[], right: AttendeeRole[]): boolean {
   return isDeepStrictEqual(new Set(left), new Set(right));
 }
 
+/** Allows referee managers to edit referees and panel chairs to edit either referees or coaches. */
+export function canEditRoster(roles: AttendeeRole[], previous?: Attendee, next?: Attendee): boolean {
+  const isPanelChair = roles.includes('RefereeCoachLeader');
+  return ((isPanelChair || roles.includes('RefereeManager')) && isRefereeRosterEdit(previous, next))
+    || (isPanelChair && isCoachRosterEdit(previous, next));
+}
+
 /** Fields that the referee editor can change, including the flags derived by prepareAttendee. */
 const rosterFields = new Set([
   'id', 'tournamentId', 'lastChange', 'roles', 'isReferee', 'isPlayer', 'isRefereeCoach', 'isTournamentManager',
@@ -38,7 +45,7 @@ export function isCoachRosterEdit(previous?: Attendee, next?: Attendee): boolean
 }
 
 /**
- * Checks the panel chair exception against persisted roles.
+ * Checks a referee roster edit against the attendee's persisted roles and protected fields.
  * An absent previous record denotes creation, and an absent next record denotes deletion.
  */
 export function isRefereeRosterEdit(previous?: Attendee, next?: Attendee): boolean {

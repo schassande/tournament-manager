@@ -220,6 +220,41 @@ test('a panel chair alone can manage the referee roster only in their indexed to
   assert.equal(retainedManager.isTournamentManager, true);
 });
 
+test('a RefereeManager can create, edit and remove referees only in their indexed tournament', async () => {
+  const email = 'roster-referee-manager@example.com';
+  await saveAttendeeHandler(context({ attendee: { ...attendee(email), roles: ['RefereeManager'] } }));
+  const save = item => saveAttendeeHandler(context({ attendee: item }, email));
+  const remove = id => deleteAttendeeHandler(context({ id }, email));
+  const denied = { code: 'permission-denied' };
+
+  const referee = await save(attendee(''));
+  const badge = { badge: 3, badgeSystem: 5, category: 'O' };
+  await save({ ...referee, referee: badge });
+  const ref = db.doc(`attendee/${referee.id}`);
+  assert.deepEqual((await ref.get()).get('referee'), badge);
+  await assert.rejects(save({ ...referee, roles: ['Referee', 'TournamentManager'] }), denied);
+  await remove(referee.id);
+  assert.equal((await ref.get()).exists, false);
+
+  const player = await save({ ...attendee(''), roles: ['PlayerReferee'], player: { teamId: 'a' } });
+  await assert.rejects(remove(player.id), denied);
+  const retained = await save({ ...player, roles: ['Player'] });
+  assert.equal(retained.isReferee, false);
+  assert.equal(retained.player.teamId, 'a');
+
+  const coachInput = { ...attendee(''), roles: ['Coach'] };
+  await assert.rejects(save(coachInput), denied);
+  const coach = await saveAttendeeHandler(context({ attendee: coachInput }));
+  await assert.rejects(save({ ...coach, refereeCoach: { badge: 2, badgeSystem: 5 } }), denied);
+  await assert.rejects(remove(coach.id), denied);
+
+  const otherInput = attendee('', 'identity-other');
+  await assert.rejects(save(otherInput), denied);
+  const other = await saveAttendeeHandler(context({ attendee: otherInput }));
+  await assert.rejects(save({ ...other, referee: badge }), denied);
+  await assert.rejects(remove(other.id), denied);
+});
+
 test('statistics authorize indexed managers and validate target tournaments', async () => {
   await db.doc('tournament-referee-allocation/identity-allocation').set({ tournamentId: 'identity-t' });
   await db.doc('fragment-referee-allocation/identity-fragment').set({ tournamentId: 'identity-t' });

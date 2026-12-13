@@ -23,7 +23,7 @@ export async function deleteRanking(
       parentRef, db.collection('tournament').doc(tournamentId),
     );
     const attendee = await indexedAttendee(tx, identity, tournamentId);
-    authorizeRankingCoach(request, attendee, tournament.data()?.enablesModules);
+    authorizeRankingCoach(request, attendee, tournament.data()?.enablesModules, 'delete');
     return snapshot;
   });
   if (!parent.exists) throw new HttpsError('not-found', 'Ranking not found.');
@@ -47,7 +47,7 @@ export async function deleteRanking(
   }
 }
 
-/** Authenticated standalone deletion for tournament referee coaches, including CLOSED rankings. */
+/** Deletes a ranking, including CLOSED rankings, for a coach with ranking management rights. */
 export const deleteRefereeRanking = onCall<RankingMaintenanceRequest>(
   (request: CallableRequest<RankingMaintenanceRequest>): Promise<RankingDeletionResponse> => deleteRanking(request),
 );

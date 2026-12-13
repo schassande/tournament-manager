@@ -14,33 +14,36 @@
       [formControl]="rankingSelection"
       placeholder="Select a ranking"
       [readonly]="saving()" />
-    <p-button icon="pi pi-plus" [disabled]="saving()" (onClick)="openCreate()" />
-    @if (selectedRanking(); as ranking) {
-    <span
-      [pTooltip]="computeDisabledReason() || 'Compute'"
-      tooltipEvent="both"
-      [attr.tabindex]="computeDisabledReason() ? 0 : null"
-      [attr.aria-label]="computeDisabledReason() || null">
-      <p-button
-        ariaLabel="Compute"
-        severity="secondary"
-        icon="pi pi-sort-amount-up-alt"
-        [disabled]="!!computeDisabledReason()"
-        (onClick)="computePanel()" />
-    </span>
-    <p-button
-      pTooltip="Export"
-      severity="secondary"
-      ariaLabel="Export"
-      icon="pi pi-download"
-      [disabled]="saving() || loadingCoaches() || !!coachError() || !ranking.selectedRefereeAttendeeIds.length"
-      (onClick)="exportPanel()" />
-    <p-button
-      icon="pi pi-trash"
-      severity="danger"
-      [outlined]="true"
-      [disabled]="saving()"
-      (onClick)="pendingDeletion.set(ranking.id)" />
+    @if (canManageRanking()) {
+      <p-button ariaLabel="Create new ranking" icon="pi pi-plus" [disabled]="saving()" (onClick)="openCreate()" />
+      @if (selectedRanking(); as ranking) {
+        <span
+          [pTooltip]="computeDisabledReason() || 'Compute'"
+          tooltipEvent="both"
+          [attr.tabindex]="computeDisabledReason() ? 0 : null"
+          [attr.aria-label]="computeDisabledReason() || null">
+          <p-button
+            ariaLabel="Compute"
+            severity="secondary"
+            icon="pi pi-sort-amount-up-alt"
+            [disabled]="!!computeDisabledReason()"
+            (onClick)="computePanel()" />
+        </span>
+        <p-button
+          pTooltip="Export"
+          severity="secondary"
+          ariaLabel="Export"
+          icon="pi pi-download"
+          [disabled]="saving() || loadingCoaches() || !!coachError() || !ranking.selectedRefereeAttendeeIds.length"
+          (onClick)="exportPanel()" />
+        <p-button
+          ariaLabel="Delete ranking"
+          icon="pi pi-trash"
+          severity="danger"
+          [outlined]="true"
+          [disabled]="saving()"
+          (onClick)="pendingDeletion.set(ranking.id)" />
+      }
     }
     <span class="saving-message" role="status">{{ saving() ? 'Saving ranking…' : '' }}</span>
     @if (selectedRanking(); as ranking) {
@@ -78,27 +81,31 @@
   }
   <p-tabs [value]="activeTab()" (valueChange)="tabSelected($event)">
     <p-tablist>
-      <p-tab value="referees">Referees</p-tab>
-      <p-tab value="coaches">Coaches</p-tab>
+      @if (canManageRanking()) {
+        <p-tab value="referees">Referees</p-tab>
+        <p-tab value="coaches">Coaches</p-tab>
+      }
       <p-tab value="me">Coach Ranking</p-tab>
       <p-tab value="panel">Panel</p-tab>
     </p-tablist>
     <p-tabpanels>
-      <p-tabpanel value="referees" class="referees-panel"
-        ><app-ranking-referees
-          [ranking]="ranking"
-          [referees]="referees()"
-          [busy]="saving() || loadingCoaches() || !!coachError() || pendingRemoval().length > 0"
-          (changes)="saveReferees($event)"
-          (remove)="requestRemoval($event)"
-      /></p-tabpanel>
-      <p-tabpanel value="coaches">
-        <app-ranking-coaches
-          [ranking]="ranking"
-          [coaches]="coaches()"
-          [busy]="saving() || loadingCoaches() || !!coachError() || !!pendingCoachChanges()"
-          (changes)="saveCoaches($event)" />
-      </p-tabpanel>
+      @if (canManageRanking()) {
+        <p-tabpanel value="referees" class="referees-panel">
+          <app-ranking-referees
+            [ranking]="ranking"
+            [referees]="referees()"
+            [busy]="saving() || loadingCoaches() || !!coachError() || pendingRemoval().length > 0"
+            (changes)="saveReferees($event)"
+            (remove)="requestRemoval($event)" />
+        </p-tabpanel>
+        <p-tabpanel value="coaches">
+          <app-ranking-coaches
+            [ranking]="ranking"
+            [coaches]="coaches()"
+            [busy]="saving() || loadingCoaches() || !!coachError() || !!pendingCoachChanges()"
+            (changes)="saveCoaches($event)" />
+        </p-tabpanel>
+      }
       <p-tabpanel value="me">
         @if (ranking.selectedRefereeAttendeeIds.length && ranking.status !== 'CONFIGURE' && coachOptions().length) {
         <div class="coach-selection">
@@ -127,8 +134,10 @@
       </p-tabpanel>
     </p-tabpanels>
   </p-tabs>
+  } @else if (canManageRanking()) {
+    <p class="empty-state">Create a ranking for this tournament using “Create new Ranking”.</p>
   } @else {
-  <p class="empty-state">Create a ranking for this tournament using “Create new Ranking”.</p>
+    <p class="empty-state">No ranking is available for this tournament.</p>
   } }
 </section>
 

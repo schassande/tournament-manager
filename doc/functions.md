@@ -75,8 +75,8 @@ All these callables require verified Firebase email. Supplied UID/email or role 
 |---|---|---|---|
 | `createPerson` | `{ person: Person }` | `Person` | Verified self-registration only. Creates Person/email index transactionally, then links all matching attendees. |
 | `deletePerson` | `{ personId: string, deleteAccount: true }` | empty | Owner or platform admin. Deletes Authentication, Person, and account email index; preserves attendees and tournament indexes. |
-| `saveAttendee` | `{ attendee: Attendee }` or `{ manager: ManagerAssignment }` | `Attendee` | Indexed manager or platform admin. An indexed Panel Chair can use the attendee form for referee and coach roster edits. The transaction derives role flags and maintains the email index and manager metadata. |
-| `deleteAttendee` | `{ id: string }` | empty | Indexed manager or platform admin. An indexed Panel Chair can delete a referee or coach whose removal leaves no other participation. Deletes the attendee and its owned index entry. |
+| `saveAttendee` | `{ attendee: Attendee }` or `{ manager: ManagerAssignment }` | `Attendee` | Indexed tournament manager or platform admin. Within their indexed tournament, a `RefereeManager` can use the attendee form to add, edit or remove referee participation. A Panel Chair can do the same for referees and coaches. The transaction derives role flags and maintains the email index and manager metadata. |
+| `deleteAttendee` | `{ id: string }` | empty | Indexed tournament manager or platform admin. Within their indexed tournament, a `RefereeManager` or Panel Chair can delete a referee whose removal leaves no other participation. A Panel Chair can also delete a coach under the same condition. Deletes the attendee and its owned index entry. |
 | `createTournament` | `{ tournament: Tournament, attendee: Attendee }` | `{ tournament, attendee }` | Verified creator with an existing profile. Allocates IDs and creates tournament, first manager, and index atomically. |
 | `deleteTournament` | `{ tournamentId: string }` | `{ deletedDocuments: number }` | Current manager/admin on every attempt. Deletes related collections, attendees/index, then tournament. |
 
@@ -304,7 +304,7 @@ En consequence, l'architecture actuelle est hybride :
 
 ## Maintenance des referee rankings (étape 2)
 
-The v2 callables `removeRankingReferees` and `repairRefereeRanking` require a verified email and an indexed tournament coach matching `actorCoachAttendeeId`, plus the enabled RANKING module. A linked Person and panel-leader role are not required. Tournament deletion in progress rejects these operations.
+The v2 callables `removeRankingReferees` and `repairRefereeRanking` require a verified email and an indexed tournament coach matching `actorCoachAttendeeId`, plus the enabled RANKING module. Explicit removal also requires one of the attendee roles `TournamentManager`, `RefereeCoachLeader` or `RefereeRankManager`. Automatic repair is available to every tournament referee coach. Tournament deletion in progress rejects these operations.
 
 Contrat partagé dans `persistent-data-model/src/referee-ranking.ts` :
 
@@ -321,7 +321,7 @@ Les chargements normaux, le nom, N, les ajouts de sélection et le calcul du pan
 
 La callable v2 `deleteRefereeRanking`, dans `functions/src/referee-ranking/delete-referee-ranking.ts`, reçoit `{ tournamentId, tournamentRefereeRankingId, actorCoachAttendeeId }` et renvoie `RankingDeletionResponse` : `{ deletedRankingId, deletedCoachRankingCount }`.
 
-Elle vérifie le même coach authentifié et le module RANKING que la maintenance, ainsi que le tournoi du parent et de tous ses enfants avant la première suppression. Un manager sans rôle de coach ne peut pas utiliser cette action. CLOSED est accepté. Tous les individus, y compris les votes d'entraînement, sont supprimés par lots de 500, puis le parent est supprimé en dernier. Une erreur laisse le parent disponible pour une nouvelle tentative ; les lots déjà supprimés ne sont pas recréés. Le compteur retourné porte sur les enfants supprimés pendant la tentative réussie. La réponse n'est envoyée qu'après la fin de la cascade.
+Elle exige le même coach authentifié, le même rôle de gestion du classement et le même module RANKING que le retrait explicite d’arbitres, ainsi que le tournoi du parent et de tous ses enfants avant la première suppression. Un manager sans rôle de coach ne peut pas utiliser cette action. CLOSED est accepté. Tous les individus, y compris les votes d'entraînement, sont supprimés par lots de 500, puis le parent est supprimé en dernier. Une erreur laisse le parent disponible pour une nouvelle tentative ; les lots déjà supprimés ne sont pas recréés. Le compteur retourné porte sur les enfants supprimés pendant la tentative réussie. La réponse n'est envoyée qu'après la fin de la cascade.
 
 Erreurs : `invalid-argument` pour un identifiant invalide, `unauthenticated` sans identité, `permission-denied` pour un accès refusé, `not-found` pour un parent absent, `failed-precondition` pour un enfant rattaché à un autre tournoi et `internal` si la suppression ne peut pas se terminer. Aucun secret supplémentaire n'est requis.
 

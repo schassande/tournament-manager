@@ -3,7 +3,7 @@ import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import { Attendee, attendeeIndexId, attendeeRoleFlags, attendeeRoles, colAttendeeIndex,
   identityKeyComponent, ManagerAssignment, normalizeIdentityEmail, requiresDrawDesigner } from '../persistent-data-model';
 import { authorizeTournamentMutation, requireDocumentId, verifiedIdentity } from '../identity/authorization';
-import { isCoachRosterEdit, isRefereeRosterEdit } from './referee-roster';
+import { canEditRoster } from './referee-roster';
 import { applyManagerAssignment, updateManagerMetadata, validateDrawRoles, validateCoachDependentGrants } from './manager-assignment';
 
 /** The existing full-document save and the scoped Managers tab command share one transactional endpoint. */
@@ -113,7 +113,7 @@ export async function saveAttendeeHandler(request: CallableRequest<SaveAttendeeR
       throw new HttpsError('permission-denied', 'An attendee cannot change tournaments.');
     }
     const tournament = await authorizeTournamentMutation(tx, identity, tournamentId,
-      () => !!prepared && (isRefereeRosterEdit(previous, prepared) || isCoachRosterEdit(previous, prepared)));
+      prepared ? roles => canEditRoster(roles, previous, prepared) : undefined);
     const input = command ? await applyManagerAssignment(tx, command, ref.id, previous) : prepared!;
     if (command?.edit && !tournament.enablesModules?.includes('DRAW_DESIGNER')) {
       input.roles.push(...(previous?.roles ?? []).filter(requiresDrawDesigner));
@@ -143,7 +143,7 @@ export async function deleteAttendeeHandler(request: CallableRequest<DeleteAtten
     const old = (await tx.get(ref)).data() as Attendee | undefined;
     if (!old) return;
     await authorizeTournamentMutation(tx, identity, old.tournamentId,
-      () => isRefereeRosterEdit(old) || isCoachRosterEdit(old));
+      roles => canEditRoster(roles, old));
     const removed = { ...old, id: ref.id, roles: [], person: undefined };
     const writeIndex = await prepareIndexMutation(tx, removed, old);
     await updateManagerMetadata(tx, identity.email, removed, old);

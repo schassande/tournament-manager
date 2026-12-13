@@ -1,12 +1,13 @@
 import * as admin from 'firebase-admin';
 import { indexedAttendee, verifiedIdentity } from '../identity/authorization';
-import { attendeeRoleFlags } from '../persistent-data-model';
 import { CallableRequest, HttpsError } from 'firebase-functions/v2/https';
 import {
   Attendee,
+  attendeeRoleFlags,
   CoachRefereesRanking,
   colCoachRefereesRanking,
   colTournamentRefereeRanking,
+  hasRankingManagementRole,
   isRankingReferee,
   RankingMaintenanceRequest,
   RankingMaintenanceResponse,
@@ -36,16 +37,20 @@ export function validateRequest(data: RankingMaintenanceRequest, removal: boolea
   return [...new Set(ids)];
 }
 
-/** Verifies an indexed coach against the requested actor and module gate. */
+/** Verifies the indexed coach and enabled module. Explicit removal and deletion also require a management role. */
 export function authorizeRankingCoach(
   request: CallableRequest<RankingMaintenanceRequest>,
   attendee: Attendee | undefined,
   enabledModules: unknown,
+  operation: 'repair' | 'remove' | 'delete',
 ): void {
   if (!attendee || !attendeeRoleFlags(attendee.roles || []).isRefereeCoach
     || attendee.id !== request.data.actorCoachAttendeeId || attendee.tournamentId !== request.data.tournamentId ||
     !Array.isArray(enabledModules) || !enabledModules.includes('RANKING')) {
     throw new HttpsError('permission-denied', 'Ranking access requires a referee coach of this tournament.');
+  }
+  if (operation !== 'repair' && !hasRankingManagementRole(attendee)) {
+    throw new HttpsError('permission-denied', 'A ranking management role is required.');
   }
 }
 
@@ -67,7 +72,7 @@ export async function maintainRanking(
       parentRef, db.collection('tournament').doc(tournamentId),
     );
     const attendee = await indexedAttendee(transaction, identity, tournamentId);
-    authorizeRankingCoach(request, attendee, tournament.data()?.enablesModules);
+    authorizeRankingCoach(request, attendee, tournament.data()?.enablesModules, removal ? 'remove' : 'repair');
     if (!parent.exists) throw new HttpsError('not-found', 'Ranking not found.');
     const ranking = rankingFromStorage({ ...parent.data(), id: parent.id } as StoredTournamentRefereeRanking);
     if (ranking.tournamentId !== tournamentId) throw new HttpsError('permission-denied', 'Wrong tournament.');

@@ -15,6 +15,7 @@ import {
   canEditCoachRanking,
   CoachRefereesRanking,
   createTournamentRefereeRanking,
+  hasRankingManagementRole,
   RefereeRankingStatus,
   refereeRankingTransitions,
   Tournament,
@@ -94,8 +95,7 @@ export class TournamentRefereeRankingComponent {
   private readonly panelExport = inject(PanelRankingExportService);
   private readonly coachRankingService = inject(RefereesRankingService);
   private readonly selectedRankingRequests = new Subject<string | null>();
-  private readonly tabs = ['referees', 'coaches', 'me', 'panel'];
-  readonly activeTab = signal('referees');
+  private readonly requestedTab = signal<string | null>(null);
   readonly tournament = signal<Tournament | null>(null);
   readonly currentCoach = signal<Attendee | null>(null);
   readonly referees = signal<Attendee[]>([]);
@@ -109,6 +109,14 @@ export class TournamentRefereeRankingComponent {
   readonly error = signal('');
   readonly coachError = signal('');
   readonly allowed = signal(false);
+  readonly canManageRanking = computed(() => this.allowed() && hasRankingManagementRole(this.currentCoach()));
+  private readonly tabs = computed(() =>
+    this.canManageRanking() ? ['referees', 'coaches', 'me', 'panel'] : ['me', 'panel'],
+  );
+  readonly activeTab = computed(() => {
+    const requested = this.requestedTab();
+    return requested && this.tabs().includes(requested) ? requested : this.tabs()[0];
+  });
   readonly createDialog = signal(false);
   readonly pendingDeletion = signal<string | null>(null);
   readonly pendingRemoval = signal<string[]>([]);
@@ -160,7 +168,8 @@ export class TournamentRefereeRankingComponent {
   /** Explains the first unmet Compute prerequisite; empty means the action is available. */
   readonly computeDisabledReason = computed(() => {
     const ranking = this.selectedRanking();
-    if (!this.allowed() || !ranking) return 'Select a ranking first.';
+    if (!this.canManageRanking()) return 'A ranking management role is required.';
+    if (!ranking) return 'Select a ranking first.';
     if (this.saving()) return 'Wait for the current save to finish.';
     if (this.loadingCoaches()) return 'Wait for coach rankings to load.';
     if (this.coachError()) return 'Click Retry to load coach rankings.';
@@ -184,8 +193,7 @@ export class TournamentRefereeRankingComponent {
   /** Installs page-level loaders; switching context cancels obsolete reads. */
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((params) => {
-      const tab = params.get('tab');
-      this.activeTab.set(tab && this.tabs.includes(tab) ? tab : 'referees');
+      this.requestedTab.set(params.get('tab'));
     });
     this.watchRankingSelection();
     this.rankingSelection.valueChanges.pipe(takeUntilDestroyed()).subscribe((id) => this.selectRanking(id));
@@ -211,7 +219,7 @@ export class TournamentRefereeRankingComponent {
 
   /** Persists the selected tab in the URL while preserving other query parameters. */
   tabSelected(tab: string | number | undefined): void {
-    if (typeof tab !== 'string' || !this.tabs.includes(tab) || tab === this.activeTab()) return;
+    if (typeof tab !== 'string' || !this.tabs().includes(tab) || tab === this.activeTab()) return;
     void this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab },
@@ -220,7 +228,7 @@ export class TournamentRefereeRankingComponent {
     });
   }
 
-  /** Computes for any tournament coach, retaining the saved result on errors. */
+  /** Computes the panel for an authorized ranking manager. */
   computePanel(): void {
     const ranking = this.selectedRanking();
     const coach = this.currentCoach();
@@ -252,7 +260,7 @@ export class TournamentRefereeRankingComponent {
   confirmDeletion(): void {
     const ranking = this.selectedRanking();
     const coach = this.currentCoach();
-    if (!this.allowed() || !ranking || !coach || this.saving() || this.pendingDeletion() !== ranking.id) return;
+    if (!this.canManageRanking() || !ranking || !coach || this.saving() || this.pendingDeletion() !== ranking.id) return;
     this.saving.set(true);
     this.error.set('');
     this.rankingService
@@ -345,7 +353,7 @@ export class TournamentRefereeRankingComponent {
     const ranking = this.selectedRanking();
     const coach = this.currentCoach();
     if (
-      !this.allowed() ||
+      !this.canManageRanking() ||
       !ranking ||
       !coach ||
       this.saving() ||
@@ -382,7 +390,7 @@ export class TournamentRefereeRankingComponent {
       !changes ||
       !ranking ||
       !coach ||
-      !this.allowed() ||
+      !this.canManageRanking() ||
       this.saving() ||
       this.loadingCoaches() ||
       this.coachError() ||
@@ -398,7 +406,7 @@ export class TournamentRefereeRankingComponent {
     const ranking = this.selectedRanking();
     const coach = this.currentCoach();
     if (
-      !this.allowed() ||
+      !this.canManageRanking() ||
       !ranking ||
       !coach ||
       this.saving() ||
@@ -413,6 +421,7 @@ export class TournamentRefereeRankingComponent {
   /** Requires confirmation only once individual ranking has started. */
   requestRemoval(ids: string[]): void {
     if (
+      !this.canManageRanking() ||
       this.saving() ||
       this.loadingCoaches() ||
       this.coachError() ||
@@ -428,7 +437,7 @@ export class TournamentRefereeRankingComponent {
   confirmRemoval(): void {
     const ranking = this.selectedRanking();
     const coach = this.currentCoach();
-    if (!ranking || !coach || !this.allowed() || !this.pendingRemoval().length || this.saving()) return;
+    if (!ranking || !coach || !this.canManageRanking() || !this.pendingRemoval().length || this.saving()) return;
     const refereeAttendeeIds = this.pendingRemoval();
     this.pendingRemoval.set([]);
     this.persistConfiguration(
@@ -448,6 +457,7 @@ export class TournamentRefereeRankingComponent {
 
   /** Opens a fresh name form without changing the currently selected ranking. */
   openCreate(): void {
+    if (!this.canManageRanking()) return;
     this.error.set('');
     this.newName.reset();
     this.createDialog.set(true);
@@ -457,7 +467,7 @@ export class TournamentRefereeRankingComponent {
   createRanking(): void {
     const tournament = this.tournament();
     const coach = this.currentCoach();
-    if (!this.allowed() || !tournament || !coach || this.newName.invalid || this.saving()) return;
+    if (!this.canManageRanking() || !tournament || !coach || this.newName.invalid || this.saving()) return;
     this.saving.set(true);
     this.error.set('');
     const ranking = createTournamentRefereeRanking(tournament.id, coach.id, this.newName.value);
@@ -521,7 +531,7 @@ export class TournamentRefereeRankingComponent {
   /** Applies page access, grouped-load and missing-referee guards to Panel actions. */
   private panelActionAllowed(): boolean {
     return (
-      this.allowed() &&
+      this.canManageRanking() &&
       !this.saving() &&
       !this.loadingCoaches() &&
       !this.coachError() &&
@@ -596,11 +606,11 @@ export class TournamentRefereeRankingComponent {
     referees: Attendee[];
     coaches: Attendee[];
   }): Observable<unknown> {
-    const user = this.userService.currentUser$();
+    const email = this.userService.currentUser$()?.email?.trim().toLowerCase();
     const coach = context.coaches.find(
-      (item) => item.isRefereeCoach && item.person?.email?.trim().toLowerCase() === user?.email?.trim().toLowerCase(),
+      (item) => item.isRefereeCoach && item.person?.email?.trim().toLowerCase() === email,
     );
-    if (!user || !coach || !context.tournament?.enablesModules?.includes('RANKING')) {
+    if (!email || !coach || !context.tournament?.enablesModules?.includes('RANKING')) {
       this.error.set('Ranking is available to this tournament’s referee coaches when the Ranking module is enabled.');
       return EMPTY;
     }
